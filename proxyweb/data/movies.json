@@ -1,0 +1,76 @@
+{
+  "movies": [
+    {
+      "id_film": "1",
+      "title": "Inception",
+      "date": 2010,
+      "duration_min": 148,
+      "genres": [
+        "Science-fiction",
+        "Thriller"
+      ],
+      "director": "Christopher Nolan",
+      "cast": [
+        "Leonardo DiCaprio",
+        "Joseph Gordon-Levitt",
+        "Elliot Page"
+      ],
+      "rating": 4.5,
+      "synopsis": "A thief who infiltrates dreams must plant an idea in a CEO's mind.",
+      "poster_url": "https://example.com/posters/inception.jpg"
+    },
+    {
+      "id_film": "2",
+      "title": "The Matrix",
+      "date": 1999,
+      "duration_min": 136,
+      "genres": [
+        "Science-fiction",
+        "Action"
+      ],
+      "director": "The Wachowskis",
+      "cast": [
+        "Keanu Reeves",
+        "Laurence Fishburne",
+        "Carrie-Anne Moss"
+      ],
+      "rating": 4.8,
+      "synopsis": "A hacker discovers that reality as he knows it is a simulation.",
+      "poster_url": "https://thumb.wikimedia.org/wikipedia/en/thumb/d/db/The_Matrix.png/250px-The_Matrix.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+    },
+    {
+      "id_film": "3",
+      "title": "Interstellar",
+      "date": 2014,
+      "duration_min": 169,
+      "genres": [
+        "Science-fiction",
+        "Drama"
+      ],
+      "director": "Christopher Nolan",
+      "cast": [
+        "Matthew McConaughey",
+        "Anne Hathaway",
+        "Jessica Chastain"
+      ],
+      "rating": 4.6,
+      "synopsis": "A team of explorers travels through a wormhole to save humanity.",
+      "poster_url": "https://www.allocine.fr/video/player_gen_cmedia=19583315&cfilm=232669.html"
+    },
+    {
+      "title": "Movietest",
+      "date": 2026,
+      "duration_min": 130,
+      "director": "Me",
+      "genres": [
+        "Drama",
+        "Action"
+      ],
+      "cast": [],
+      "rating": 0.0,
+      "synopsis": "My movie i handmade.",
+      "poster_url": "",
+      "id_film": "4"
+    }
+  ]
+}

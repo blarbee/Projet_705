@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manage Users and Movies</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #181F1C;
+      color: #FFFFFF;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    }
+    nav {
+      display: flex;
+      justify-content: space-between;
+      padding: 16px 40px;
+      border-bottom: 1px solid #60712F;
+    }
+    nav a { color: #9EA93F; text-decoration: none; }
+    nav a:hover { color: #FFFFFF; }
+    .logo { color: #FFFFFF; font-weight: 700; letter-spacing: .5px; }
+    main { max-width: 1000px; margin: auto; padding: 40px 24px; }
+    .section-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin: 32px 0 16px;
+    }
+    h1 { margin: 0; font-size: 26px; }
+    h2 { margin: 0; font-size: 19px; }
+    .button {
+      display: inline-block;
+      padding: 10px 14px;
+      border-radius: 6px;
+      background: #9EA93F;
+      color: #000000;
+      text-decoration: none;
+      font-size: 14px;
+    }
+    .button:hover { background: #60712F; color: #FFFFFF; }
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid #60712F;
+      border-radius: 8px;
+      background: #274029;
+    }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { padding: 13px 16px; border-bottom: 1px solid #60712F; font-size: 14px; }
+    th { color: #9EA93F; font-weight: 500; }
+    tr:last-child td { border-bottom: 0; }
+    td a { color: #9EA93F; text-decoration: none; }
+    td a:hover { text-decoration: underline; }
+    .empty { color: #9EA93F; }
+    @media (max-width: 520px) {
+      nav { padding: 16px 20px; }
+      main { padding: 28px 20px; }
+      .section-heading { align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    {% include "_brand.html" %}
+    <a href="{{ url_for('home') }}">Back to home</a>
+  </nav>
+  <main>
+    <h1>Manage users and movies</h1>
+
+    <section>
+      <div class="section-heading">
+        <h2>Movies</h2>
+        <a class="button" href="{{ url_for('add_movie') }}">+ Movie</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Title</th><th>Year</th><th>Director</th><th>Action</th></tr></thead>
+          <tbody>
+            {% for movie in movies %}
+            <tr>
+              <td>{{ movie.title }}</td>
+              <td>{{ movie.date }}</td>
+              <td>{{ movie.director }}</td>
+              <td><a href="{{ url_for('edit_movie', movie_id=movie.id_film) }}">Edit movie</a></td>
+            </tr>
+            {% else %}
+            <tr><td class="empty" colspan="4">No movies have been added yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-heading"><h2>Users</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Username</th><th>Login</th><th>Role</th></tr></thead>
+          <tbody>
+            {% for user in users %}
+            <tr><td>{{ user.username }}</td><td>{{ user.login }}</td><td>{{ user.role }}</td></tr>
+            {% else %}
+            <tr><td class="empty" colspan="3">No users found.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

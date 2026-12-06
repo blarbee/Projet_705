@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Profile</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #181F1C;
+      color: #FFFFFF;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    }
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 40px;
+      border-bottom: 1px solid #60712F;
+      background: #181F1C;
+    }
+    .logo {
+      color: #FFFFFF;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-decoration: none;
+    }
+    nav a:last-child {
+      color: #9EA93F;
+      font-size: 14px;
+      text-decoration: none;
+    }
+    nav a:hover { color: #FFFFFF; }
+    main {
+      width: min(760px, 100%);
+      margin: 0 auto;
+      padding: 48px 24px 64px;
+    }
+    h1 { margin: 0 0 8px; font-size: 28px; }
+    .subtitle { margin: 0 0 28px; color: #9EA93F; font-size: 14px; }
+    .card {
+      margin-bottom: 20px;
+      padding: 24px;
+      background: #274029;
+      border: 1px solid #60712F;
+      border-radius: 10px;
+    }
+    h2 { margin: 0 0 20px; font-size: 17px; }
+    .details {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+      margin: 0;
+    }
+    dt { margin-bottom: 6px; color: #9EA93F; font-size: 12px; }
+    dd { margin: 0; overflow-wrap: anywhere; font-size: 15px; }
+    .playlist {
+      padding: 16px;
+      background: #181F1C;
+      border: 1px solid #60712F;
+      border-radius: 7px;
+    }
+    .playlist + .playlist { margin-top: 12px; }
+    .playlist h3 { margin: 0 0 8px; font-size: 14px; }
+    .playlist p, .empty { margin: 0; color: #9EA93F; font-size: 13px; }
+    @media (max-width: 520px) {
+      nav { padding: 16px 20px; }
+      main { padding: 32px 20px; }
+      .details { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    {% include "_brand.html" %}
+    <a href="{{ url_for('home') }}">Home</a>
+  </nav>
+
+  <main>
+    <h1>My Profile</h1>
+    <p class="subtitle">Your account information and playlists.</p>
+
+    <section class="card" aria-labelledby="account-heading">
+      <h2 id="account-heading">Account information</h2>
+      <dl class="details">
+        <div>
+          <dt>Username</dt>
+          <dd>{{ user.username }}</dd>
+        </div>
+        <div>
+          <dt>Login</dt>
+          <dd>{{ login }}</dd>
+        </div>
+        <div>
+          <dt>Role</dt>
+          <dd>{{ user.role|default("Not provided", true) }}</dd>
+        </div>
+        {% if user.id %}
+        <div>
+          <dt>Account ID</dt>
+          <dd>{{ user.id }}</dd>
+        </div>
+        {% endif %}
+      </dl>
+    </section>
+
+    <section class="card" aria-labelledby="playlists-heading">
+      <h2 id="playlists-heading">Your playlists</h2>
+      {% if user.playlists %}
+        {% for playlist in user.playlists %}
+        <div class="playlist">
+          <h3>{{ playlist.name }}</h3>
+          {% if playlist.movies %}
+          <p>{{ playlist.movies|join(", ") }}</p>
+          {% else %}
+          <p>This playlist is empty.</p>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% else %}
+        <p class="empty">You don't have any playlists yet.</p>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>

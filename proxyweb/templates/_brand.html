@@ -1,0 +1,27 @@
+<style>
+  .brand-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .brand-group .logo {
+    color: #FFFFFF;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .greeting-tile {
+    color: #FFFFFF;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+</style>
+<div class="brand-group">
+  <a class="logo" href="{{ url_for('home') }}">VIDEOTHEQUE</a>
+  {% if current_user %}
+  <span class="greeting-tile">Welcome {{ current_user.username }}</span>
+  {% endif %}
+</div>

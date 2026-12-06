@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page_title }}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #181F1C;
+      color: #FFFFFF;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    }
+    main {
+      width: min(720px, 100%);
+      margin: 0 auto;
+      padding: 40px 24px;
+    }
+    .page-header {
+      padding: 16px 40px;
+      border-bottom: 1px solid #60712F;
+    }
+    .back { color: #9EA93F; text-decoration: none; font-size: 14px; }
+    .back:hover { color: #FFFFFF; }
+    h1 { margin: 24px 0; font-size: 26px; }
+    form {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      padding: 24px;
+      border: 1px solid #60712F;
+      border-radius: 10px;
+      background: #274029;
+    }
+    label { display: grid; gap: 7px; color: #9EA93F; font-size: 13px; }
+    input, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #60712F;
+      border-radius: 6px;
+      background: #181F1C;
+      color: #FFFFFF;
+      font: inherit;
+      font-size: 14px;
+    }
+    textarea { min-height: 100px; resize: vertical; }
+    .wide { grid-column: 1 / -1; }
+    .error {
+      grid-column: 1 / -1;
+      margin: 0;
+      color: #FFFFFF;
+      font-size: 14px;
+    }
+    button {
+      padding: 11px 14px;
+      border: 0;
+      border-radius: 6px;
+      background: #9EA93F;
+      color: #000000;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    button:hover { background: #60712F; color: #FFFFFF; }
+    @media (max-width: 520px) {
+      form { grid-template-columns: 1fr; padding: 18px; }
+      .wide { grid-column: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header class="page-header">{% include "_brand.html" %}</header>
+  <main>
+    <a class="back" href="{{ url_for('manage') }}">Back to management</a>
+    <h1>{{ page_title }}</h1>
+    <form method="post">
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+      <label>Title
+        <input name="title" value="{{ movie.title if movie else '' }}" required>
+      </label>
+      <label>Year
+        <input name="date" type="number" value="{{ movie.date if movie else '' }}" required>
+      </label>
+      <label>Duration (minutes)
+        <input name="duration_min" type="number" min="1" value="{{ movie.duration_min if movie else '' }}" required>
+      </label>
+      <label>Rating (0-5)
+        <input name="rating" type="number" min="0" max="5" step="0.1" value="{{ movie.rating if movie else '' }}" required>
+      </label>
+      <label>Director
+        <input name="director" value="{{ movie.director if movie else '' }}">
+      </label>
+      <label>Genres (comma-separated)
+        <input name="genres" value="{% if movie %}{% if movie.genres is string %}{{ movie.genres }}{% else %}{{ movie.genres|join(', ') }}{% endif %}{% endif %}">
+      </label>
+      <label class="wide">Cast (comma-separated)
+        <input name="cast" value="{% if movie %}{% if movie.cast is string %}{{ movie.cast }}{% else %}{{ movie.cast|join(', ') }}{% endif %}{% endif %}">
+      </label>
+      <label class="wide">Poster URL
+        <input name="poster_url" type="url" value="{{ movie.poster_url if movie else '' }}">
+      </label>
+      <label class="wide">Synopsis
+        <textarea name="synopsis">{{ movie.synopsis if movie else '' }}</textarea>
+      </label>
+      <div class="wide"><button type="submit">{{ page_title }}</button></div>
+    </form>
+  </main>
+</body>
+</html>

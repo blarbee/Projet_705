@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: #181F1C;
+      color: #FFFFFF;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    }
+
+    /* --- Navigation bar --- */
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 40px;
+      border-bottom: 1px solid #60712F;
+      position: sticky;
+      top: 0;
+      background: #181F1C;
+      z-index: 10;
+    }
+
+    .logo {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: #FFFFFF;
+      text-decoration: none;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .nav-links a {
+      color: #9EA93F;
+      text-decoration: none;
+      font-size: 14px;
+    }
+
+    .nav-links a:hover {
+      color: #FFFFFF;
+    }
+
+    .nav-links form { margin: 0; }
+
+    .nav-button {
+      padding: 0;
+      border: 0;
+      background: none;
+      color: #9EA93F;
+      cursor: pointer;
+      font: inherit;
+      font-size: 14px;
+    }
+
+    .nav-button:hover { color: #FFFFFF; }
+
+    .search-box {
+      padding: 8px 14px;
+      background: #274029;
+      border: 1px solid #60712F;
+      border-radius: 6px;
+      color: #FFFFFF;
+      font-size: 13px;
+      width: 200px;
+    }
+
+    .search-form {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .search-form button {
+      padding: 8px 12px;
+      background: #9EA93F;
+      border: 0;
+      border-radius: 6px;
+      color: #000000;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .search-form button:hover {
+      background: #60712F;
+      color: #FFFFFF;
+    }
+
+    .search-box:focus {
+      outline: none;
+      border-color: #9EA93F;
+    }
+
+    /* --- Rows of posters --- */
+    main {
+      padding: 32px 40px 64px;
+    }
+
+    .row {
+      margin-bottom: 40px;
+    }
+
+    .row-title {
+      font-size: 16px;
+      font-weight: 600;
+      margin: 0 0 14px;
+    }
+
+    .row-scroll {
+      display: flex;
+      gap: 14px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      scrollbar-width: none;
+    }
+
+    .row-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    .poster {
+      flex: 0 0 auto;
+      width: 160px;
+      cursor: pointer;
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .poster img {
+      width: 100%;
+      height: 230px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid #60712F;
+      display: block;
+      transition: transform 0.15s ease;
+    }
+
+    .poster:hover img {
+      transform: scale(1.04);
+      border-color: #9EA93F;
+    }
+
+    .poster-title {
+      font-size: 13px;
+      color: #9EA93F;
+      margin-top: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .empty-row {
+      font-size: 13px;
+      color: #9EA93F;
+      padding: 20px 0;
+    }
+     
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 20px;
+    }
+    .movie {
+      background: #274029;
+      border: 1px solid #60712F;
+      border-radius: 8px;
+      overflow: hidden;
+      color: inherit;
+      text-decoration: none;
+    }
+    .movie img {
+      width: 100%;
+      height: 230px;
+      object-fit: cover;
+      display: block;
+    }
+    .movie-info {
+      padding: 12px;
+    }
+    .movie-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin: 0 0 4px;
+    }
+    .movie-meta {
+      font-size: 12px;
+      color: #9EA93F;
+      margin: 0;
+    }
+ 
+
+  </style>
+</head>
+<body>
+
+  <nav>
+    {% include "_brand.html" %}
+    <div class="nav-links">
+      <form class="search-form" method="get" action="{{ url_for('home') }}" role="search">
+        <input class="search-box" type="search" name="q" value="{{ query }}" placeholder="Search movies..." aria-label="Search movies">
+        <button type="submit">Search</button>
+      </form>
+      <a href="{{ url_for('profile') }}">Profile</a>
+      {% if current_user and current_user.role == "admin" %}
+      <a href="{{ url_for('manage') }}">Manage</a>
+      {% endif %}
+      {% if current_user %}
+      <form method="post" action="{{ url_for('logout') }}">
+        <button class="nav-button" type="submit">Log out</button>
+      </form>
+      {% else %}
+      <a href="{{ url_for('login') }}">Log in</a>
+      {% endif %}
+    </div>
+  </nav>
+
+  <main>
+      {% if query and not movies %}
+      <p class="empty-row" role="status">No movies found for "{{ query }}".</p>
+      {% endif %}
+      <div class="grid">
+        {% for movie in movies %}
+        <a class="movie" href="{{ url_for('movie_details', movie_id=movie.id_film) }}">
+          <img src="{{ movie.poster_url }}" alt="{{ movie.title }}">
+          <div class="movie-info">
+            <h2 class="movie-title">{{ movie.title }}</h2>
+            <p class="movie-meta">{{ movie.director }} · {{ movie.date }}</p>
+            <p class="movie-meta">{{ movie.genres|join(", ") }} · {{ movie.rating }}/5</p>
+          </div>
+        </a>
+        {% endfor %}
+      </div>
+
+  </main>
+
+</body>
+</html>
