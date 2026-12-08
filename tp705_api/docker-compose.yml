@@ -6,5 +6,6 @@ services:
       MONGO_URL: "${MONGO_URL:?Set MONGO_URL in .env}"
       API_KEY: "${API_KEY:?Set API_KEY in .env}"
       TOKEN_SECRET: "${TOKEN_SECRET:?Set TOKEN_SECRET in .env}"
+      OMDB_KEY: "${OMDB_KEY:-}"
     ports:
       - "5000:5000"

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Import from OMDb</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #181F1C;
+      color: #FFFFFF;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    }
+    nav {
+      display: flex;
+      justify-content: space-between;
+      padding: 16px 40px;
+      border-bottom: 1px solid #60712F;
+    }
+    nav a { color: #9EA93F; text-decoration: none; }
+    nav a:hover { color: #FFFFFF; }
+    main { max-width: 1000px; margin: auto; padding: 40px 24px; }
+    h1 { margin: 0 0 20px; font-size: 26px; }
+    .search { display: flex; gap: 8px; }
+    .search input {
+      flex: 1;
+      padding: 10px 12px;
+      border: 1px solid #60712F;
+      border-radius: 6px;
+      background: #274029;
+      color: #FFFFFF;
+      font-size: 14px;
+    }
+    .search input:focus { outline: none; border-color: #9EA93F; }
+    button {
+      padding: 10px 14px;
+      border: 0;
+      border-radius: 6px;
+      background: #9EA93F;
+      color: #000000;
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button:hover { background: #60712F; color: #FFFFFF; }
+    .flash { margin: 16px 0 0; padding: 10px 14px; border-radius: 6px; background: #274029; border: 1px solid #9EA93F; font-size: 14px; }
+    .flash.error { border-color: #E07A5F; color: #E07A5F; }
+    .empty { margin-top: 24px; color: #9EA93F; }
+    .results {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      gap: 18px;
+      margin-top: 28px;
+    }
+    .result {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px;
+      border: 1px solid #60712F;
+      border-radius: 8px;
+      background: #274029;
+    }
+    .result img, .no-poster {
+      width: 100%;
+      aspect-ratio: 2 / 3;
+      object-fit: cover;
+      border-radius: 5px;
+      background: #181F1C;
+    }
+    .no-poster { display: grid; place-items: center; color: #9EA93F; font-size: 12px; }
+    .result h2 { margin: 0; font-size: 14px; }
+    .result p { margin: 0; color: #9EA93F; font-size: 13px; }
+    .result form { margin-top: auto; }
+    .result button { width: 100%; }
+    .in-catalog { margin-top: auto; padding: 10px; text-align: center; color: #9EA93F; font-size: 13px; }
+    @media (max-width: 520px) { nav { padding: 16px 20px; } main { padding: 28px 20px; } }
+  </style>
+</head>
+<body>
+  <nav>
+    {% include "_brand.html" %}
+    <a href="{{ url_for('manage') }}">Back to management</a>
+  </nav>
+  <main>
+    <h1>Import movies from OMDb</h1>
+
+    <form class="search" method="get" action="{{ url_for('omdb_search') }}" role="search">
+      <input type="search" name="q" value="{{ query }}" placeholder="Movie title, e.g. The Matrix" aria-label="Movie title" required autofocus>
+      <button type="submit">Search</button>
+    </form>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+    <p class="flash {{ category }}" role="status">{{ message }}</p>
+    {% endfor %}
+    {% endwith %}
+
+    {% if error %}
+    <p class="flash error" role="alert">{{ error }}</p>
+    {% elif results is not none and not results %}
+    <p class="empty">No movie found on OMDb for "{{ query }}".</p>
+    {% endif %}
+
+    {% if results %}
+    <div class="results">
+      {% for movie in results %}
+      <article class="result">
+        {% if movie.poster_url %}
+        <img src="{{ movie.poster_url }}" alt="{{ movie.title }} poster" loading="lazy">
+        {% else %}
+        <div class="no-poster">No poster</div>
+        {% endif %}
+        <h2>{{ movie.title }}</h2>
+        <p>{{ movie.year }}</p>
+        {% if movie.in_catalog %}
+        <div class="in-catalog">Already in the catalog</div>
+        {% else %}
+        <form method="post" action="{{ url_for('omdb_import') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="imdb_id" value="{{ movie.imdb_id }}">
+          <input type="hidden" name="q" value="{{ query }}">
+          <button type="submit">Import</button>
+        </form>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </main>
+</body>
+</html>

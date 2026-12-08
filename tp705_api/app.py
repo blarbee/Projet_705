@@ -3,6 +3,7 @@ import datetime
 import re
 from functools import wraps
 
+import requests
 from flask import Flask, request, jsonify
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -25,6 +26,11 @@ if not TOKEN_SECRET:
     raise RuntimeError("TOKEN_SECRET must be configured")
 TOKEN_MAX_AGE = 12 * 3600  # seconds
 tokens = URLSafeTimedSerializer(TOKEN_SECRET, salt="auth-token")
+
+# Optional: key of www.omdbapi.com, used to import movies and posters.
+OMDB_KEY = os.environ.get("OMDB_KEY")
+OMDB_URL = "https://www.omdbapi.com/"
+IMDB_ID_PATTERN = re.compile(r"tt\d{7,10}")
 
 
 # ---------------------------------------------------------------------------
@@ -360,13 +366,7 @@ def add_movie():
     if not isinstance(year, int) or isinstance(year, bool):
         return error("The field 'date' must be an integer", 400)
 
-    movie_id = db.next_id("movies")
-    movie_id_film = str(data.get("id_film", movie_id))
-    poster_url = data.get("poster_url", data.get("poster", "/static/img/no-poster.png"))
-
-    new_movie = {
-        "id": movie_id,
-        "id_film": movie_id_film,
+    return insert_movie({
         "title": title,
         "date": year,
         "director": data.get("director", ""),
@@ -374,13 +374,30 @@ def add_movie():
         "genres": data.get("genres", []),
         "duration_min": data.get("duration_min", 0),
         "synopsis": data.get("synopsis", ""),
-        "poster": poster_url,
-        "poster_url": poster_url,
+        "poster_url": data.get("poster_url", data.get("poster", "")),
         "imdb_id": data.get("imdb_id"),
         "rating": data.get("rating", 0),
+    })
+
+
+def insert_movie(fields):
+    """Adds a movie with a new id. Used by the manual form and the OMDb import."""
+    movie_id = db.next_id("movies")
+    new_movie = {
+        **fields,
+        "id": movie_id,
+        "id_film": str(movie_id),
+        "poster": fields.get("poster_url", ""),
         "date_added": datetime.date.today().isoformat(),
     }
-    db.movies.insert_one(new_movie)
+    # The imdb_id index is unique: a missing id must be left out, not stored
+    # as null, otherwise a second movie without imdb_id would be refused.
+    if not new_movie.get("imdb_id"):
+        new_movie.pop("imdb_id", None)
+    try:
+        db.movies.insert_one(new_movie)
+    except DuplicateKeyError:
+        return error("This movie is already in the catalog", 409)
     return jsonify(public_movie(new_movie)), 201
 
 
@@ -441,6 +458,140 @@ def delete_movie(movie_id):
         {"$pull": {"playlists.$[].movies": movie_id}},
     )
     return "", 204
+
+
+# ---------------------------------------------------------------------------
+# OMDb import (admin only)
+# ---------------------------------------------------------------------------
+
+class OmdbError(Exception):
+    def __init__(self, message, code):
+        super().__init__(message)
+        self.message = message
+        self.code = code
+
+
+def fetch_omdb(params):
+    """Calls www.omdbapi.com and returns its JSON answer."""
+    if not OMDB_KEY:
+        raise OmdbError("OMDb is not configured (OMDB_KEY is missing)", 503)
+    try:
+        response = requests.get(OMDB_URL, params={**params, "apikey": OMDB_KEY}, timeout=10)
+        data = response.json()
+    except (requests.RequestException, ValueError) as exc:
+        raise OmdbError("OMDb is unreachable", 502) from exc
+    if data.get("Response") == "False":
+        message = data.get("Error", "Unknown OMDb error")
+        if "not found" in message.lower():
+            raise OmdbError(message, 404)
+        raise OmdbError(f"OMDb: {message}", 502)
+    return data
+
+
+def omdb_value(value):
+    """OMDb writes "N/A" when it has no value."""
+    return "" if value in (None, "N/A") else value
+
+
+def movie_from_omdb(data):
+    """Converts an OMDb answer to the fields of our movies."""
+    year = re.match(r"\d{4}", omdb_value(data.get("Year")))
+    runtime = re.match(r"\d+", omdb_value(data.get("Runtime")))
+    try:
+        rating = round(float(omdb_value(data.get("imdbRating"))) / 2, 1)
+    except ValueError:
+        rating = 0
+    split = lambda text: [item.strip() for item in omdb_value(text).split(",") if item.strip()]
+    return {
+        "title": omdb_value(data.get("Title")),
+        "date": int(year.group()) if year else 0,
+        "duration_min": int(runtime.group()) if runtime else 0,
+        "genres": split(data.get("Genre")),
+        "director": omdb_value(data.get("Director")),
+        "cast": split(data.get("Actors")),
+        "synopsis": omdb_value(data.get("Plot")),
+        "poster_url": omdb_value(data.get("Poster")),
+        "rating": rating,
+        "imdb_id": omdb_value(data.get("imdbID")),
+    }
+
+
+@app.route("/api/v1/omdb/search", methods=["GET"])
+@api_key_required
+@admin_role_required
+def omdb_search():
+    q = request.args.get("q", "").strip()
+    if not q or len(q) > 100:
+        return error("Search query must be 1 to 100 characters", 400)
+    try:
+        data = fetch_omdb({"s": q, "type": "movie"})
+    except OmdbError as exc:
+        if exc.code == 404:
+            return jsonify([]), 200
+        return error(exc.message, exc.code)
+
+    results = [
+        {
+            "imdb_id": item.get("imdbID"),
+            "title": item.get("Title"),
+            "year": item.get("Year"),
+            "poster_url": omdb_value(item.get("Poster")),
+        }
+        for item in data.get("Search", [])
+    ]
+    known = {
+        m["imdb_id"]
+        for m in db.movies.find({"imdb_id": {"$in": [r["imdb_id"] for r in results]}}, {"imdb_id": 1})
+    }
+    for result in results:
+        result["in_catalog"] = result["imdb_id"] in known
+    return jsonify(results), 200
+
+
+@app.route("/api/v1/movies/import", methods=["POST"])
+@api_key_required
+@admin_role_required
+def import_movie():
+    data = json_object()
+    imdb_id = data.get("imdb_id") if data else None
+    if not isinstance(imdb_id, str) or not IMDB_ID_PATTERN.fullmatch(imdb_id):
+        return error("The field 'imdb_id' must look like tt1375666", 400)
+    if db.movies.find_one({"imdb_id": imdb_id}):
+        return error("This movie is already in the catalog", 409)
+    try:
+        fields = movie_from_omdb(fetch_omdb({"i": imdb_id, "plot": "short"}))
+    except OmdbError as exc:
+        return error(exc.message, exc.code)
+    return insert_movie(fields)
+
+
+@app.route("/api/v1/movies/<int:movie_id>/refresh", methods=["POST"])
+@api_key_required
+@admin_role_required
+def refresh_movie(movie_id):
+    """Replaces a movie's details and poster with OMDb's. Uses its imdb_id,
+    or finds it by title and year for movies added by hand."""
+    movie = db.movies.find_one(movie_match_query(movie_id))
+    if not movie:
+        return error(f"Movie {movie_id} not found", 404)
+    try:
+        if movie.get("imdb_id"):
+            data = fetch_omdb({"i": movie["imdb_id"], "plot": "short"})
+        else:
+            params = {"t": movie.get("title", ""), "type": "movie", "plot": "short"}
+            if movie.get("date"):
+                params["y"] = movie["date"]
+            data = fetch_omdb(params)
+    except OmdbError as exc:
+        return error(exc.message, exc.code)
+
+    fields = movie_from_omdb(data)
+    fields["poster"] = fields["poster_url"]
+    try:
+        db.movies.update_one({"_id": movie["_id"]}, {"$set": fields})
+    except DuplicateKeyError:
+        return error("Another movie of the catalog already has this IMDb id", 409)
+    return jsonify(public_movie(db.movies.find_one({"_id": movie["_id"]}))), 200
 
 
 # ---------------------------------------------------------------------------

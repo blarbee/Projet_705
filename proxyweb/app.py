@@ -3,7 +3,7 @@ import secrets
 from functools import wraps
 
 import requests
-from flask import Flask, abort, g, render_template, request, redirect, url_for, session
+from flask import Flask, abort, flash, g, render_template, request, redirect, url_for, session
 from markupsafe import escape
 
 app = Flask(__name__)
@@ -260,6 +260,47 @@ def edit_movie(movie_id):
 def delete_movie(movie_id):
     api("DELETE", f"/api/v1/movies/{movie_id}")
     return redirect(url_for("manage"))
+
+
+@app.route("/manage/movies/<int:movie_id>/refresh", methods=["POST"])
+@admin_required
+def refresh_movie(movie_id):
+    try:
+        movie = api("POST", f"/api/v1/movies/{movie_id}/refresh")
+        flash(f"\"{movie['title']}\" was updated from OMDb.")
+    except ApiError as api_error:
+        if api_error.status not in (404, 409, 502, 503):
+            raise
+        flash(api_error.message, "error")
+    return redirect(url_for("manage"))
+
+
+@app.route("/manage/omdb")
+@admin_required
+def omdb_search():
+    query = request.args.get("q", "").strip()
+    results, error = None, None
+    if query:
+        try:
+            results = api("GET", "/api/v1/omdb/search", params={"q": query})
+        except ApiError as api_error:
+            if api_error.status not in (400, 502, 503):
+                raise
+            error = api_error.message
+    return render_template("omdb.html", query=query, results=results, error=error)
+
+
+@app.route("/manage/omdb/import", methods=["POST"])
+@admin_required
+def omdb_import():
+    try:
+        movie = api("POST", "/api/v1/movies/import", json={"imdb_id": request.form.get("imdb_id", "")})
+        flash(f"\"{movie['title']}\" was added to the catalog.")
+    except ApiError as api_error:
+        if api_error.status not in (400, 404, 409, 502, 503):
+            raise
+        flash(api_error.message, "error")
+    return redirect(url_for("omdb_search", q=request.form.get("q", "")))
 
 
 @app.route("/manage/users/<int:user_id>/role", methods=["POST"])

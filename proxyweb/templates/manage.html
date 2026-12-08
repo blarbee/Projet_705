@@ -66,6 +66,9 @@
     .link-button:hover { text-decoration: underline; }
     .link-button.danger { color: #E07A5F; }
     .muted { color: #9EA93F; opacity: .7; }
+    .buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+    .flash { margin: 16px 0 0; padding: 10px 14px; border-radius: 6px; background: #274029; border: 1px solid #9EA93F; font-size: 14px; }
+    .flash.error { border-color: #E07A5F; color: #E07A5F; }
     .empty { color: #9EA93F; }
     @media (max-width: 520px) {
       nav { padding: 16px 20px; }
@@ -81,11 +84,19 @@
   </nav>
   <main>
     <h1>Manage users and movies</h1>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+    <p class="flash {{ category }}" role="status">{{ message }}</p>
+    {% endfor %}
+    {% endwith %}
 
     <section>
       <div class="section-heading">
         <h2>Movies</h2>
-        <a class="button" href="{{ url_for('add_movie') }}">+ Movie</a>
+        <div class="buttons">
+          <a class="button" href="{{ url_for('omdb_search') }}">Import from OMDb</a>
+          <a class="button" href="{{ url_for('add_movie') }}">+ Movie</a>
+        </div>
       </div>
       <div class="table-wrap">
         <table>
@@ -98,6 +109,11 @@
               <td>{{ movie.director }}</td>
               <td class="actions">
                 <a href="{{ url_for('edit_movie', movie_id=movie.id_film) }}">Edit</a>
+                <form method="post" action="{{ url_for('refresh_movie', movie_id=movie.id_film) }}"
+                      onsubmit='return confirm({{ ("Replace the details and poster of " ~ movie.title ~ " with OMDb data?")|tojson }});'>
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button class="link-button" type="submit">Refresh</button>
+                </form>
                 <form method="post" action="{{ url_for('delete_movie', movie_id=movie.id_film) }}"
                       onsubmit='return confirm({{ ("Delete " ~ movie.title ~ "?")|tojson }});'>
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

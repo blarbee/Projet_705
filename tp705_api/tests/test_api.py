@@ -2,7 +2,7 @@ import os
 import sys
 import types
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from pymongo.errors import ServerSelectionTimeoutError
 
@@ -22,6 +22,7 @@ fake_db.create_indexes = Mock()
 fake_db.next_id = Mock(return_value=1)
 sys.modules["db"] = fake_db
 
+import app as api_module
 from app import app, tokens
 
 
@@ -249,6 +250,81 @@ class ApiValidationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["role"], "admin")
         self.assertNotIn("password_hash", response.json)
+
+    INCEPTION = {
+        "Response": "True", "Title": "Inception", "Year": "2010", "Runtime": "148 min",
+        "Genre": "Action, Adventure, Sci-Fi", "Director": "Christopher Nolan",
+        "Actors": "Leonardo DiCaprio, Joseph Gordon-Levitt", "Plot": "A thief...",
+        "Poster": "https://m.media-amazon.com/inception.jpg", "imdbRating": "8.8",
+        "imdbID": "tt1375666",
+    }
+
+    def test_movie_from_omdb_converts_fields(self):
+        movie = api_module.movie_from_omdb({**self.INCEPTION, "Year": "2010–2012", "Director": "N/A"})
+
+        self.assertEqual(movie["date"], 2010)
+        self.assertEqual(movie["duration_min"], 148)
+        self.assertEqual(movie["genres"], ["Action", "Adventure", "Sci-Fi"])
+        self.assertEqual(movie["rating"], 4.4)
+        self.assertEqual(movie["director"], "")
+        self.assertEqual(movie["imdb_id"], "tt1375666")
+
+    def test_import_creates_the_movie(self):
+        fake_db.movies.find_one.return_value = None
+        fake_db.movies.insert_one.reset_mock()
+
+        with patch.object(api_module, "fetch_omdb", return_value=self.INCEPTION):
+            response = self.client.post(
+                "/api/v1/movies/import", headers=auth(1), json={"imdb_id": "tt1375666"}
+            )
+
+        self.assertEqual(response.status_code, 201)
+        saved = fake_db.movies.insert_one.call_args[0][0]
+        self.assertEqual(saved["title"], "Inception")
+        self.assertEqual(saved["poster_url"], "https://m.media-amazon.com/inception.jpg")
+
+    def test_import_twice_is_conflict(self):
+        fake_db.movies.find_one.return_value = {"imdb_id": "tt1375666"}
+
+        response = self.client.post(
+            "/api/v1/movies/import", headers=auth(1), json={"imdb_id": "tt1375666"}
+        )
+
+        self.assertEqual(response.status_code, 409)
+
+    def test_import_rejects_bad_imdb_id(self):
+        response = self.client.post(
+            "/api/v1/movies/import", headers=auth(1), json={"imdb_id": "../etc"}
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_omdb_search_requires_admin(self):
+        fake_db.users.find_one.return_value = {"id": 2, "role": "subscriber"}
+
+        response = self.client.get("/api/v1/omdb/search?q=matrix", headers=auth(2))
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_refresh_without_imdb_id_searches_by_title_and_year(self):
+        fake_db.movies.find_one.return_value = {"_id": "x", "title": "Inception", "date": 2010}
+
+        with patch.object(api_module, "fetch_omdb", return_value=self.INCEPTION) as fetch:
+            response = self.client.post("/api/v1/movies/1/refresh", headers=auth(1))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(fetch.call_args[0][0]["t"], "Inception")
+        self.assertEqual(fetch.call_args[0][0]["y"], 2010)
+
+    def test_manual_movie_without_imdb_id_does_not_store_null(self):
+        fake_db.movies.insert_one.reset_mock()
+
+        response = self.client.post(
+            "/api/v1/movies", headers=auth(1), json={"title": "Home video", "date": 2020}
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertNotIn("imdb_id", fake_db.movies.insert_one.call_args[0][0])
 
 
 if __name__ == "__main__":
