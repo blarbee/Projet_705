@@ -5,11 +5,13 @@ from functools import wraps
 
 from flask import Flask, request, jsonify
 from werkzeug.security import generate_password_hash, check_password_hash
-from pymongo.errors import PyMongoError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 import db
 
 app = Flask(__name__)
+
+LOGIN_PATTERN = re.compile(r"[A-Za-z0-9._-]{3,30}")
 
 API_KEY = os.environ.get("API_KEY")
 if not API_KEY:
@@ -108,19 +110,24 @@ def signup():
         return error("Expected a JSON object", 400)
     login = data.get("login")
     password = data.get("password")
-    username = data.get("username") or login
+    username = data.get("username")
 
-    if not isinstance(username, str) or len(username) > 30:
-        return error("Username must be 30 characters or fewer", 400)
+    # The login identifies the account: unique, case-insensitive, no spaces.
+    if not isinstance(login, str) or not LOGIN_PATTERN.fullmatch(login.strip()):
+        return error(
+            "Login must be 3 to 30 characters: letters, digits, '.', '_' or '-'", 400
+        )
+    login = login.strip().lower()
 
-    if (
-        not isinstance(login, str)
-        or not isinstance(password, str)
-        or not password
-        or len(login) < 3
-        or len(login) > 30
-    ):
-        return error("Login (3 to 30 characters) and password are required", 400)
+    # The username is only the display name: it does not have to be unique.
+    if username is None or (isinstance(username, str) and not username.strip()):
+        username = login
+    if not isinstance(username, str) or len(username.strip()) > 30:
+        return error("Display name must be 30 characters or fewer", 400)
+    username = username.strip()
+
+    if not isinstance(password, str) or not password:
+        return error("Password is required", 400)
 
     if db.users.find_one({"login": login}):
         return error("This login already exists", 409)
@@ -136,7 +143,10 @@ def signup():
         "ratings": {},
         "signup_date": datetime.date.today().isoformat(),
     }
-    db.users.insert_one(new_user)
+    try:
+        db.users.insert_one(new_user)
+    except DuplicateKeyError:
+        return error("This login already exists", 409)
     return jsonify(public_user(new_user)), 201
 
 
@@ -149,7 +159,11 @@ def login():
     login_value = data.get("login")
     password = data.get("password")
 
-    user = db.users.find_one({"login": login_value}) if isinstance(login_value, str) else None
+    user = (
+        db.users.find_one({"login": login_value.strip().lower()})
+        if isinstance(login_value, str)
+        else None
+    )
     password_value = password if isinstance(password, str) else ""
     if not user or not check_password_hash(user["password_hash"], password_value):
         return error("Incorrect login or password", 401)

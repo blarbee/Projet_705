@@ -38,6 +38,7 @@
       margin-bottom: 20px;
     }
     form { display: flex; flex-direction: column; gap: 16px; }
+    .hint { display: block; margin-top: 6px; color: #9EA93F; font-size: 12px; }
     label { font-size: 13px; color: #9EA93F; margin-bottom: 6px; display: block; }
     input[type="text"], input[type="email"], input[type="password"] {
       width: 100%;
@@ -79,12 +80,17 @@
     <form method="POST" action="{{ url_for('signup') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div>
-        <label for="username">Username</label>
-        <input type="text" id="username" name="username" required autofocus>
+        <label for="login">Login</label>
+        <input type="text" id="login" name="login" value="{{ form.login }}"
+               pattern="[A-Za-z0-9._\-]{3,30}" maxlength="30" autocomplete="username"
+               title="3 to 30 characters: letters, digits, '.', '_' or '-'" required autofocus>
+        <small class="hint">Used to log in. Must be unique: letters, digits, '.', '_' or '-'.</small>
       </div>
       <div>
-        <label for="email">Email address</label>
-        <input type="email" id="email" name="email" required>
+        <label for="username">Display name</label>
+        <input type="text" id="username" name="username" value="{{ form.username }}"
+               maxlength="30" autocomplete="nickname">
+        <small class="hint">Shown on the site. Optional, other people can have the same one.</small>
       </div>
       <div>
         <label for="password">Password</label>

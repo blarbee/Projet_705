@@ -258,7 +258,7 @@ def login():
             session["csrf_token"] = token
             session["user_id"] = user["id"]
             session["role"] = user["role"]
-            session["login"] = login_value
+            session["login"] = login_value.strip().lower()
             session["username"] = user.get("username") or login_value
             destination = request.args.get("next", "")
             if destination.startswith("/") and not destination.startswith("//"):
@@ -272,14 +272,14 @@ def login():
 def signup():
     error = None
     if request.method == "POST":
-        login_value = request.form.get("login") or request.form.get("email") or ""
+        login_value = request.form.get("login", "").strip()
         try:
             api(
                 "POST",
                 "/api/v1/auth/signup",
                 json={
                     "login": login_value,
-                    "username": request.form.get("username", "").strip() or login_value,
+                    "username": request.form.get("username", "").strip(),
                     "password": request.form.get("password", ""),
                 },
             )
@@ -290,7 +290,7 @@ def signup():
         else:
             return redirect(url_for("login"))
 
-    return render_template("signup.html", error=error)
+    return render_template("signup.html", error=error, form=request.form)
 
 
 @app.route("/logout", methods=["POST"])

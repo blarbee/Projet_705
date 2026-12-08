@@ -151,6 +151,41 @@ class ApiValidationTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 403)
 
+    def test_signup_rejects_email_as_login(self):
+        response = self.client.post(
+            "/api/v1/auth/signup",
+            headers={"X-API-Key": "test-api-key"},
+            json={"login": "jane@example.com", "username": "Jane", "password": "pw"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_signup_lowercases_login_and_keeps_display_name(self):
+        fake_db.users.find_one.return_value = None
+        fake_db.users.insert_one.reset_mock()
+
+        response = self.client.post(
+            "/api/v1/auth/signup",
+            headers={"X-API-Key": "test-api-key"},
+            json={"login": " Jane.Doe ", "username": " Jane D ", "password": "pw"},
+        )
+
+        self.assertEqual(response.status_code, 201)
+        saved = fake_db.users.insert_one.call_args[0][0]
+        self.assertEqual(saved["login"], "jane.doe")
+        self.assertEqual(saved["username"], "Jane D")
+
+    def test_signup_duplicate_login_is_conflict(self):
+        fake_db.users.find_one.return_value = {"id": 4, "login": "jane"}
+
+        response = self.client.post(
+            "/api/v1/auth/signup",
+            headers={"X-API-Key": "test-api-key"},
+            json={"login": "JANE", "username": "Other Jane", "password": "pw"},
+        )
+
+        self.assertEqual(response.status_code, 409)
+
 
 if __name__ == "__main__":
     unittest.main()
