@@ -179,6 +179,10 @@ def login():
 # Users
 # ---------------------------------------------------------------------------
 
+def is_self_or_admin(requester, user_id):
+    return bool(requester) and (requester.get("id") == user_id or requester.get("role") == "admin")
+
+
 @app.route("/api/v1/users", methods=["GET"])
 @api_key_required
 @admin_role_required
@@ -191,7 +195,7 @@ def list_users():
 def get_user(user_id):
     """A user can read their own account; an admin can read any account."""
     requester = requesting_user()
-    if not requester or (requester.get("id") != user_id and requester.get("role") != "admin"):
+    if not is_self_or_admin(requester, user_id):
         return error("Access restricted to this user or an administrator", 403)
     user = requester if requester.get("id") == user_id else db.users.find_one({"id": user_id})
     if not user:
@@ -224,6 +228,48 @@ def delete_user(user_id):
     result = db.users.delete_one({"id": user_id})
     if result.deleted_count == 0:
         return error(f"User {user_id} not found", 404)
+    return "", 204
+
+
+# ---------------------------------------------------------------------------
+# Favorites (the "Liked Movies" playlist)
+# ---------------------------------------------------------------------------
+
+FAVORITES = "Liked Movies"
+
+
+@app.route("/api/v1/users/<int:user_id>/favorites/<int:movie_id>", methods=["PUT"])
+@api_key_required
+def add_favorite(user_id, movie_id):
+    if not is_self_or_admin(requesting_user(), user_id):
+        return error("Access restricted to this user or an administrator", 403)
+    if not db.movies.find_one(movie_match_query(movie_id)):
+        return error(f"Movie {movie_id} not found", 404)
+
+    result = db.users.update_one(
+        {"id": user_id, "playlists.name": FAVORITES},
+        {"$addToSet": {"playlists.$.movies": movie_id}},
+    )
+    if result.matched_count == 0:
+        # Older accounts may not have the playlist yet: create it.
+        result = db.users.update_one(
+            {"id": user_id},
+            {"$push": {"playlists": {"name": FAVORITES, "movies": [movie_id]}}},
+        )
+        if result.matched_count == 0:
+            return error(f"User {user_id} not found", 404)
+    return "", 204
+
+
+@app.route("/api/v1/users/<int:user_id>/favorites/<int:movie_id>", methods=["DELETE"])
+@api_key_required
+def remove_favorite(user_id, movie_id):
+    if not is_self_or_admin(requesting_user(), user_id):
+        return error("Access restricted to this user or an administrator", 403)
+    db.users.update_one(
+        {"id": user_id, "playlists.name": FAVORITES},
+        {"$pull": {"playlists.$.movies": movie_id}},
+    )
     return "", 204
 
 

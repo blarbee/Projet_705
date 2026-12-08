@@ -141,7 +141,7 @@ def home():
 @login_required
 def profile():
     user = api("GET", f"/api/v1/users/{session['user_id']}")
-    # Playlists store movie ids: show titles instead.
+    # Playlists store movie ids: add the titles for display.
     titles = {}
     for movie in api("GET", "/api/v1/movies"):
         for key in ("id", "id_film"):
@@ -149,7 +149,13 @@ def profile():
                 titles[str(movie[key])] = movie.get("title")
     user["username"] = user.get("username") or user.get("login")
     user["playlists"] = [
-        {**playlist, "movies": [titles.get(str(m), str(m)) for m in playlist.get("movies", [])]}
+        {
+            **playlist,
+            "movies": [
+                {"id": m, "title": titles.get(str(m), f"Movie {m}")}
+                for m in playlist.get("movies", [])
+            ],
+        }
         for playlist in user.get("playlists", [])
     ]
     return render_template("profile.html", user=user, login=user.get("login"))
@@ -168,7 +174,32 @@ def manage():
 @app.route("/movies/<int:movie_id>")
 def movie_details(movie_id):
     movie = api("GET", f"/api/v1/movies/{movie_id}")
-    return render_template("movie_details.html", movie=movie)
+    is_favorite = False
+    if current_user():
+        user = api("GET", f"/api/v1/users/{session['user_id']}")
+        is_favorite = movie_id in favorite_ids(user)
+    return render_template("movie_details.html", movie=movie, is_favorite=is_favorite)
+
+
+FAVORITES = "Liked Movies"
+
+
+def favorite_ids(user):
+    for playlist in user.get("playlists", []):
+        if playlist.get("name") == FAVORITES:
+            return set(playlist.get("movies", []))
+    return set()
+
+
+@app.route("/movies/<int:movie_id>/favorite", methods=["POST"])
+@login_required
+def toggle_favorite(movie_id):
+    path = f"/api/v1/users/{session['user_id']}/favorites/{movie_id}"
+    api("DELETE" if request.form.get("action") == "remove" else "PUT", path)
+    destination = request.form.get("next", "")
+    if destination.startswith("/") and not destination.startswith("//"):
+        return redirect(destination)
+    return redirect(url_for("movie_details", movie_id=movie_id))
 
 
 @app.route("/movies/<int:movie_id>/watch")

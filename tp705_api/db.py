@@ -1,7 +1,7 @@
 import os
 from pymongo import MongoClient, ASCENDING, DESCENDING
 
-# Reads the connection URL from the environment variable (see docker-compose.dev.yml)
+# Reads the connection URL from the environment variable (see docker-compose.yml and .env)
 MONGO_URL = os.environ.get("MONGO_URL", "mongodb://10.11.3.52:27017/")
 
 client = MongoClient(MONGO_URL, serverSelectionTimeoutMS=5000)

@@ -1,5 +1,5 @@
 """Fills the database with a few test movies.
-Run with: docker compose -f docker-compose.dev.yml exec api python seed.py
+Run with: docker compose exec api python seed.py
 """
 import db
 

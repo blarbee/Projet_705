@@ -186,6 +186,42 @@ class ApiValidationTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 409)
 
+    def test_user_cannot_add_favorite_for_someone_else(self):
+        fake_db.users.find_one.return_value = {"id": 2, "role": "subscriber"}
+
+        response = self.client.put(
+            "/api/v1/users/3/favorites/1",
+            headers={"X-API-Key": "test-api-key", "X-User-Id": "2"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_favorite_of_unknown_movie_is_not_found(self):
+        fake_db.users.find_one.return_value = {"id": 2, "role": "subscriber"}
+        fake_db.movies.find_one.return_value = None
+
+        response = self.client.put(
+            "/api/v1/users/2/favorites/99",
+            headers={"X-API-Key": "test-api-key", "X-User-Id": "2"},
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_add_favorite_uses_add_to_set(self):
+        fake_db.users.find_one.return_value = {"id": 2, "role": "subscriber"}
+        fake_db.movies.find_one.return_value = {"id_film": "1"}
+        fake_db.users.update_one.reset_mock()
+        fake_db.users.update_one.return_value.matched_count = 1
+
+        response = self.client.put(
+            "/api/v1/users/2/favorites/1",
+            headers={"X-API-Key": "test-api-key", "X-User-Id": "2"},
+        )
+
+        self.assertEqual(response.status_code, 204)
+        update = fake_db.users.update_one.call_args[0][1]
+        self.assertEqual(update, {"$addToSet": {"playlists.$.movies": 1}})
+
 
 if __name__ == "__main__":
     unittest.main()

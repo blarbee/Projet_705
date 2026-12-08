@@ -66,6 +66,13 @@
     .playlist + .playlist { margin-top: 12px; }
     .playlist h3 { margin: 0 0 8px; font-size: 14px; }
     .playlist p, .empty { margin: 0; color: #9EA93F; font-size: 13px; }
+    .playlist ul { margin: 0; padding: 0; list-style: none; }
+    .playlist li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 14px; }
+    .playlist li a { color: #FFFFFF; text-decoration: none; }
+    .playlist li a:hover { text-decoration: underline; }
+    .playlist form { margin: 0; }
+    .link-button { padding: 0; border: 0; background: none; color: #E07A5F; font: inherit; font-size: 13px; cursor: pointer; }
+    .link-button:hover { text-decoration: underline; }
     @media (max-width: 520px) {
       nav { padding: 16px 20px; }
       main { padding: 32px 20px; }
@@ -114,7 +121,21 @@
         <div class="playlist">
           <h3>{{ playlist.name }}</h3>
           {% if playlist.movies %}
-          <p>{{ playlist.movies|join(", ") }}</p>
+          <ul>
+            {% for movie in playlist.movies %}
+            <li>
+              <a href="{{ url_for('movie_details', movie_id=movie.id) }}">{{ movie.title }}</a>
+              {% if playlist.name == "Liked Movies" %}
+              <form method="post" action="{{ url_for('toggle_favorite', movie_id=movie.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="remove">
+                <input type="hidden" name="next" value="{{ url_for('profile') }}">
+                <button class="link-button" type="submit">Remove</button>
+              </form>
+              {% endif %}
+            </li>
+            {% endfor %}
+          </ul>
           {% else %}
           <p>This playlist is empty.</p>
           {% endif %}

@@ -39,6 +39,8 @@
       font-size: 14px;
     }
     .button.secondary { background: #60712F; color: #FFFFFF; }
+    .actions form { margin: 0; }
+    button.button { border: 0; font: inherit; font-size: 14px; cursor: pointer; }
     @media (max-width: 560px) { main { grid-template-columns: 1fr; } img { max-width: 240px; } }
   </style>
 </head>
@@ -55,6 +57,18 @@
       <p>{{ movie.synopsis }}</p>
       <div class="actions">
         <a class="button" href="{{ url_for('watch_movie', movie_id=movie.id_film) }}">Watch</a>
+        {% if current_user %}
+        <form method="post" action="{{ url_for('toggle_favorite', movie_id=movie.id_film) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if is_favorite %}
+          <input type="hidden" name="action" value="remove">
+          <button class="button secondary" type="submit">♥ Remove from favorites</button>
+          {% else %}
+          <input type="hidden" name="action" value="add">
+          <button class="button secondary" type="submit">♡ Add to favorites</button>
+          {% endif %}
+        </form>
+        {% endif %}
         <a class="button secondary" href="{{ url_for('home') }}">Back</a>
       </div>
     </section>
