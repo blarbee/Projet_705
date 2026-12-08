@@ -8,6 +8,7 @@ from pymongo.errors import ServerSelectionTimeoutError
 
 
 os.environ["API_KEY"] = "test-api-key"
+os.environ["TOKEN_SECRET"] = "test-token-secret"
 
 fake_db = types.ModuleType("db")
 fake_db.users = Mock()
@@ -21,7 +22,12 @@ fake_db.create_indexes = Mock()
 fake_db.next_id = Mock(return_value=1)
 sys.modules["db"] = fake_db
 
-from app import app
+from app import app, tokens
+
+
+def auth(user_id):
+    """Headers of a request made for the given user."""
+    return {"X-API-Key": "test-api-key", "Authorization": "Bearer " + tokens.dumps({"id": user_id})}
 
 
 class ApiValidationTests(unittest.TestCase):
@@ -53,17 +59,17 @@ class ApiValidationTests(unittest.TestCase):
     def test_movie_update_rejects_identity_fields(self):
         response = self.client.patch(
             "/api/v1/movies/1",
-            headers={"X-API-Key": "test-api-key", "X-User-Id": "1"},
+            headers=auth(1),
             json={"id": 99},
         )
 
         self.assertEqual(response.status_code, 400)
         fake_db.movies.update_one.assert_not_called()
 
-    def test_non_numeric_admin_header_is_forbidden(self):
+    def test_forged_token_is_forbidden(self):
         response = self.client.post(
             "/api/v1/movies",
-            headers={"X-API-Key": "test-api-key", "X-User-Id": "not-an-id"},
+            headers={"X-API-Key": "test-api-key", "Authorization": "Bearer forged-token"},
             json={"title": "Example", "date": 2020},
         )
 
@@ -74,7 +80,7 @@ class ApiValidationTests(unittest.TestCase):
 
         response = self.client.get(
             "/api/v1/users",
-            headers={"X-API-Key": "test-api-key", "X-User-Id": "2"},
+            headers=auth(2),
         )
 
         self.assertEqual(response.status_code, 403)
@@ -86,7 +92,7 @@ class ApiValidationTests(unittest.TestCase):
 
         response = self.client.get(
             "/api/v1/users",
-            headers={"X-API-Key": "test-api-key", "X-User-Id": "1"},
+            headers=auth(1),
         )
 
         self.assertEqual(response.status_code, 200)
@@ -99,7 +105,7 @@ class ApiValidationTests(unittest.TestCase):
 
         response = self.client.get(
             "/api/v1/users/2",
-            headers={"X-API-Key": "test-api-key", "X-User-Id": "2"},
+            headers=auth(2),
         )
 
         self.assertEqual(response.status_code, 200)
@@ -110,7 +116,7 @@ class ApiValidationTests(unittest.TestCase):
 
         response = self.client.get(
             "/api/v1/users/3",
-            headers={"X-API-Key": "test-api-key", "X-User-Id": "2"},
+            headers=auth(2),
         )
 
         self.assertEqual(response.status_code, 403)
@@ -118,7 +124,7 @@ class ApiValidationTests(unittest.TestCase):
     def test_admin_cannot_change_own_role(self):
         response = self.client.patch(
             "/api/v1/users/1",
-            headers={"X-API-Key": "test-api-key", "X-User-Id": "1"},
+            headers=auth(1),
             json={"role": "subscriber"},
         )
 
@@ -127,7 +133,7 @@ class ApiValidationTests(unittest.TestCase):
     def test_invalid_role_is_rejected(self):
         response = self.client.patch(
             "/api/v1/users/2",
-            headers={"X-API-Key": "test-api-key", "X-User-Id": "1"},
+            headers=auth(1),
             json={"role": "superuser"},
         )
 
@@ -136,7 +142,7 @@ class ApiValidationTests(unittest.TestCase):
     def test_admin_cannot_delete_own_account(self):
         response = self.client.delete(
             "/api/v1/users/1",
-            headers={"X-API-Key": "test-api-key", "X-User-Id": "1"},
+            headers=auth(1),
         )
 
         self.assertEqual(response.status_code, 400)
@@ -146,7 +152,7 @@ class ApiValidationTests(unittest.TestCase):
 
         response = self.client.delete(
             "/api/v1/users/3",
-            headers={"X-API-Key": "test-api-key", "X-User-Id": "2"},
+            headers=auth(2),
         )
 
         self.assertEqual(response.status_code, 403)
@@ -191,7 +197,7 @@ class ApiValidationTests(unittest.TestCase):
 
         response = self.client.put(
             "/api/v1/users/3/favorites/1",
-            headers={"X-API-Key": "test-api-key", "X-User-Id": "2"},
+            headers=auth(2),
         )
 
         self.assertEqual(response.status_code, 403)
@@ -202,7 +208,7 @@ class ApiValidationTests(unittest.TestCase):
 
         response = self.client.put(
             "/api/v1/users/2/favorites/99",
-            headers={"X-API-Key": "test-api-key", "X-User-Id": "2"},
+            headers=auth(2),
         )
 
         self.assertEqual(response.status_code, 404)
@@ -215,12 +221,34 @@ class ApiValidationTests(unittest.TestCase):
 
         response = self.client.put(
             "/api/v1/users/2/favorites/1",
-            headers={"X-API-Key": "test-api-key", "X-User-Id": "2"},
+            headers=auth(2),
         )
 
         self.assertEqual(response.status_code, 204)
         update = fake_db.users.update_one.call_args[0][1]
         self.assertEqual(update, {"$addToSet": {"playlists.$.movies": 1}})
+
+    def test_token_signed_with_another_secret_is_refused(self):
+        from itsdangerous import URLSafeTimedSerializer
+        forged = URLSafeTimedSerializer("guessed-secret", salt="auth-token").dumps({"id": 1})
+
+        response = self.client.get(
+            "/api/v1/auth/me",
+            headers={"X-API-Key": "test-api-key", "Authorization": "Bearer " + forged},
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_me_returns_fresh_role_without_password(self):
+        fake_db.users.find_one.return_value = {
+            "id": 2, "login": "jane", "role": "admin", "password_hash": "h",
+        }
+
+        response = self.client.get("/api/v1/auth/me", headers=auth(2))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["role"], "admin")
+        self.assertNotIn("password_hash", response.json)
 
 
 if __name__ == "__main__":

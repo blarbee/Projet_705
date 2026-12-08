@@ -4,6 +4,7 @@ import re
 from functools import wraps
 
 from flask import Flask, request, jsonify
+from itsdangerous import BadSignature, URLSafeTimedSerializer
 from werkzeug.security import generate_password_hash, check_password_hash
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
@@ -16,6 +17,14 @@ LOGIN_PATTERN = re.compile(r"[A-Za-z0-9._-]{3,30}")
 API_KEY = os.environ.get("API_KEY")
 if not API_KEY:
     raise RuntimeError("API_KEY must be configured")
+
+# Signs the tokens given at login. Only the API knows this secret, so a
+# token cannot be forged even by someone who knows the API key.
+TOKEN_SECRET = os.environ.get("TOKEN_SECRET")
+if not TOKEN_SECRET:
+    raise RuntimeError("TOKEN_SECRET must be configured")
+TOKEN_MAX_AGE = 12 * 3600  # seconds
+tokens = URLSafeTimedSerializer(TOKEN_SECRET, salt="auth-token")
 
 
 # ---------------------------------------------------------------------------
@@ -43,19 +52,22 @@ def api_key_required(func):
 
 
 def requesting_user():
-    """Returns the user named by the X-User-Id header (set by the web
-    server), or None if the header is missing, invalid or unknown."""
-    user_id = request.headers.get("X-User-Id")
-    try:
-        user_id = int(user_id) if user_id else None
-    except ValueError:
+    """Returns the user of the "Authorization: Bearer <token>" header, or
+    None if the token is missing, forged, expired or the user is gone.
+    The role is read from the database, so a change applies at once."""
+    header = request.headers.get("Authorization", "")
+    if not header.startswith("Bearer "):
         return None
-    return db.users.find_one({"id": user_id}) if user_id is not None else None
+    try:
+        data = tokens.loads(header[len("Bearer "):], max_age=TOKEN_MAX_AGE)
+    except BadSignature:  # also raised when the token has expired
+        return None
+    user_id = data.get("id") if isinstance(data, dict) else None
+    return db.users.find_one({"id": user_id}) if isinstance(user_id, int) else None
 
 
 def admin_role_required(func):
-    """Decorator: checks that the user (given by the web server in the
-    X-User-Id header) has the admin role."""
+    """Decorator: checks that the user of the token has the admin role."""
     @wraps(func)
     def wrapper(*args, **kwargs):
         user = requesting_user()
@@ -172,7 +184,18 @@ def login():
         "id": user["id"],
         "role": user["role"],
         "username": user.get("username") or user["login"],
+        "token": tokens.dumps({"id": user["id"]}),
     }), 200
+
+
+@app.route("/api/v1/auth/me", methods=["GET"])
+@api_key_required
+def me():
+    """The account of the token's owner, with a fresh role."""
+    user = requesting_user()
+    if not user:
+        return error("Missing, invalid or expired token", 401)
+    return jsonify(public_user(user)), 200
 
 
 # ---------------------------------------------------------------------------

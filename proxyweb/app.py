@@ -3,7 +3,7 @@ import secrets
 from functools import wraps
 
 import requests
-from flask import Flask, abort, render_template, request, redirect, url_for, session
+from flask import Flask, abort, g, render_template, request, redirect, url_for, session
 from markupsafe import escape
 
 app = Flask(__name__)
@@ -24,10 +24,10 @@ class ApiError(Exception):
 
 
 def api(method, path, **kwargs):
-    """Calls the API with the key and, if logged in, the user id."""
+    """Calls the API with the key and, if logged in, the user's token."""
     headers = {"X-API-Key": API_KEY}
-    if session.get("user_id") is not None:
-        headers["X-User-Id"] = str(session["user_id"])
+    if session.get("token"):
+        headers["Authorization"] = "Bearer " + session["token"]
     try:
         response = requests.request(
             method, API_URL + path, headers=headers, timeout=API_TIMEOUT, **kwargs
@@ -49,15 +49,25 @@ def handle_api_error(error):
     return f"<h1>Error {error.status}</h1><p>{escape(error.message)}</p>", error.status
 
 
+@app.before_request
+def load_user():
+    """Asks the API who is logged in, on every page: a role change or a
+    deleted account is seen at once, and an expired token logs out."""
+    g.user = None
+    if not session.get("token"):
+        return
+    try:
+        user = api("GET", "/api/v1/auth/me")
+    except ApiError as api_error:
+        if api_error.status == 401:
+            session.pop("token", None)
+        return
+    user["username"] = user.get("username") or user.get("login")
+    g.user = user
+
+
 def current_user():
-    if session.get("user_id") is None:
-        return None
-    return {
-        "id": session["user_id"],
-        "login": session.get("login"),
-        "username": session.get("username") or session.get("login"),
-        "role": session.get("role"),
-    }
+    return g.get("user")
 
 
 def login_required(view):
@@ -140,14 +150,13 @@ def home():
 @app.route("/profile")
 @login_required
 def profile():
-    user = api("GET", f"/api/v1/users/{session['user_id']}")
+    user = dict(current_user())
     # Playlists store movie ids: add the titles for display.
     titles = {}
     for movie in api("GET", "/api/v1/movies"):
         for key in ("id", "id_film"):
             if movie.get(key) is not None:
                 titles[str(movie[key])] = movie.get("title")
-    user["username"] = user.get("username") or user.get("login")
     user["playlists"] = [
         {
             **playlist,
@@ -176,8 +185,7 @@ def movie_details(movie_id):
     movie = api("GET", f"/api/v1/movies/{movie_id}")
     is_favorite = False
     if current_user():
-        user = api("GET", f"/api/v1/users/{session['user_id']}")
-        is_favorite = movie_id in favorite_ids(user)
+        is_favorite = movie_id in favorite_ids(current_user())
     return render_template("movie_details.html", movie=movie, is_favorite=is_favorite)
 
 
@@ -194,7 +202,7 @@ def favorite_ids(user):
 @app.route("/movies/<int:movie_id>/favorite", methods=["POST"])
 @login_required
 def toggle_favorite(movie_id):
-    path = f"/api/v1/users/{session['user_id']}/favorites/{movie_id}"
+    path = f"/api/v1/users/{current_user()['id']}/favorites/{movie_id}"
     api("DELETE" if request.form.get("action") == "remove" else "PUT", path)
     destination = request.form.get("next", "")
     if destination.startswith("/") and not destination.startswith("//"):
@@ -287,10 +295,7 @@ def login():
             token = csrf_token()
             session.clear()
             session["csrf_token"] = token
-            session["user_id"] = user["id"]
-            session["role"] = user["role"]
-            session["login"] = login_value.strip().lower()
-            session["username"] = user.get("username") or login_value
+            session["token"] = user["token"]
             destination = request.args.get("next", "")
             if destination.startswith("/") and not destination.startswith("//"):
                 return redirect(destination)
