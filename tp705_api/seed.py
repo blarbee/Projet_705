@@ -54,6 +54,16 @@ def main():
         db.movies.insert_one(m)
         print(f"Added: {m['title']}")
 
+    # Moves the "movies" counter past every existing id, otherwise the next
+    # movie added through the API gets id 1 and hits the unique index.
+    highest = 0
+    for movie in db.movies.find({}, {"id": 1, "id_film": 1}):
+        for value in (movie.get("id"), movie.get("id_film")):
+            if str(value).isdigit():
+                highest = max(highest, int(value))
+    db.counters.update_one({"_id": "movies"}, {"$max": {"value": highest}}, upsert=True)
+    print(f"Movie counter is now at least {highest}")
+
 
 if __name__ == "__main__":
     main()

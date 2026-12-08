@@ -69,6 +69,88 @@ class ApiValidationTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 403)
 
+    def test_user_list_requires_admin(self):
+        fake_db.users.find_one.return_value = {"id": 2, "role": "subscriber"}
+
+        response = self.client.get(
+            "/api/v1/users",
+            headers={"X-API-Key": "test-api-key", "X-User-Id": "2"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_user_list_hides_password_hash(self):
+        fake_db.users.find.return_value.sort.return_value = [
+            {"_id": "x", "id": 1, "login": "admin", "role": "admin", "password_hash": "h"},
+        ]
+
+        response = self.client.get(
+            "/api/v1/users",
+            headers={"X-API-Key": "test-api-key", "X-User-Id": "1"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json, [{"id": 1, "login": "admin", "role": "admin"}])
+
+    def test_user_can_read_own_account(self):
+        fake_db.users.find_one.return_value = {
+            "id": 2, "login": "jane", "role": "subscriber", "password_hash": "h",
+        }
+
+        response = self.client.get(
+            "/api/v1/users/2",
+            headers={"X-API-Key": "test-api-key", "X-User-Id": "2"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("password_hash", response.json)
+
+    def test_user_cannot_read_another_account(self):
+        fake_db.users.find_one.return_value = {"id": 2, "role": "subscriber"}
+
+        response = self.client.get(
+            "/api/v1/users/3",
+            headers={"X-API-Key": "test-api-key", "X-User-Id": "2"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_admin_cannot_change_own_role(self):
+        response = self.client.patch(
+            "/api/v1/users/1",
+            headers={"X-API-Key": "test-api-key", "X-User-Id": "1"},
+            json={"role": "subscriber"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_invalid_role_is_rejected(self):
+        response = self.client.patch(
+            "/api/v1/users/2",
+            headers={"X-API-Key": "test-api-key", "X-User-Id": "1"},
+            json={"role": "superuser"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_admin_cannot_delete_own_account(self):
+        response = self.client.delete(
+            "/api/v1/users/1",
+            headers={"X-API-Key": "test-api-key", "X-User-Id": "1"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_subscriber_cannot_delete_users(self):
+        fake_db.users.find_one.return_value = {"id": 2, "role": "subscriber"}
+
+        response = self.client.delete(
+            "/api/v1/users/3",
+            headers={"X-API-Key": "test-api-key", "X-User-Id": "2"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+
 
 if __name__ == "__main__":
     unittest.main()

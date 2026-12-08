@@ -1,76 +1,108 @@
-import json
 import os
 import secrets
 from functools import wraps
-from pathlib import Path
 
+import requests
 from flask import Flask, abort, render_template, request, redirect, url_for, session
- 
+from markupsafe import escape
+
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
-DATA_DIR = Path(__file__).resolve().parent / "data"
+# The web interface never touches the database: every read or write goes
+# through the API (tp705_api), which talks to MongoDB.
+API_URL = os.environ.get("API_URL", "http://10.11.3.51:5000").rstrip("/")
+API_KEY = os.environ.get("API_KEY", "")
+API_TIMEOUT = 5
 
 
-def load_users():
-    with (DATA_DIR / "users.json").open(encoding="utf-8") as f:
-        data = json.load(f)
-    return {
-        user["login"]: {
-            "id": user.get("id_user"),
-            "username": user["username"],
-            "password": user["passwd"],
-            "role": user["role"],
-            "playlists": user.get("playlist", []),
-        }
-        for user in data["user"]
-    }
+class ApiError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+        self.message = message
 
 
-users = load_users()
-    
-def load_movies():
-    with (DATA_DIR / "movies.json").open(encoding="utf-8") as f:
-        data = json.load(f)
-    return data["movies"]
+def api(method, path, **kwargs):
+    """Calls the API with the key and, if logged in, the user id."""
+    headers = {"X-API-Key": API_KEY}
+    if session.get("user_id") is not None:
+        headers["X-User-Id"] = str(session["user_id"])
+    try:
+        response = requests.request(
+            method, API_URL + path, headers=headers, timeout=API_TIMEOUT, **kwargs
+        )
+    except requests.RequestException as exc:
+        raise ApiError(503, "The API is unreachable.") from exc
+
+    if response.status_code >= 400:
+        try:
+            message = response.json().get("error")
+        except ValueError:
+            message = None
+        raise ApiError(response.status_code, message or f"API error {response.status_code}.")
+    return response.json() if response.content else None
 
 
-def save_movies(movies):
-    with (DATA_DIR / "movies.json").open("w", encoding="utf-8") as f:
-        json.dump({"movies": movies}, f, ensure_ascii=False, indent=2)
+@app.errorhandler(ApiError)
+def handle_api_error(error):
+    return f"<h1>Error {error.status}</h1><p>{escape(error.message)}</p>", error.status
 
 
 def current_user():
-    return users.get(session.get("login"))
+    if session.get("user_id") is None:
+        return None
+    return {
+        "id": session["user_id"],
+        "login": session.get("login"),
+        "username": session.get("username") or session.get("login"),
+        "role": session.get("role"),
+    }
 
 
-def admin_required(view):
+def login_required(view):
     @wraps(view)
     def wrapped_view(*args, **kwargs):
-        user = current_user()
-        if user is None:
+        if current_user() is None:
             session.clear()
             return redirect(url_for("login", next=request.path))
-        if user.get("role") != "admin":
-            abort(403)
         return view(*args, **kwargs)
     return wrapped_view
 
 
+def admin_required(view):
+    @wraps(view)
+    @login_required
+    def wrapped_view(*args, **kwargs):
+        # The API checks the role again, this only avoids useless calls.
+        if current_user().get("role") != "admin":
+            return "<h1>Forbidden</h1>", 403
+        return view(*args, **kwargs)
+    return wrapped_view
+
+
+def csrf_token():
+    """One random token per session, checked on every POST form."""
+    if "csrf_token" not in session:
+        session["csrf_token"] = secrets.token_hex(32)
+    return session["csrf_token"]
+
+
+@app.before_request
+def check_csrf():
+    if request.method == "POST":
+        sent = request.form.get("csrf_token", "")
+        expected = session.get("csrf_token")
+        if not expected or not secrets.compare_digest(sent, expected):
+            abort(400, "Invalid form token, reload the page and try again.")
+
+
 @app.context_processor
 def inject_current_user():
-    user = current_user()
-    if user is None:
-        return {"current_user": None}
-    return {
-        "current_user": {
-            "username": user.get("username"),
-            "role": user.get("role"),
-        }
-    }
+    return {"current_user": current_user(), "csrf_token": csrf_token}
 
 
-def movie_from_form(existing=None):
+def movie_from_form():
     title = request.form.get("title", "").strip()
     if not title:
         raise ValueError("Title is required.")
@@ -86,7 +118,6 @@ def movie_from_form(existing=None):
         raise ValueError("Duration must be positive and rating must be between 0 and 5.")
 
     return {
-        **(existing or {}),
         "title": title,
         "date": date,
         "duration_min": duration,
@@ -101,59 +132,48 @@ def movie_from_form(existing=None):
 
 @app.route("/")
 def home():
-    movies = load_movies()
     query = request.args.get("q", "").strip()
-    if query:
-        normalized_query = query.casefold()
-        movies = [
-            movie for movie in movies
-            if normalized_query in " ".join(
-                [
-                    str(movie.get("title", "")),
-                    str(movie.get("director", "")),
-                    str(movie.get("date", "")),
-                    str(movie.get("synopsis", "")),
-                    " ".join(movie.get("genres", [])),
-                    " ".join(movie.get("cast", [])),
-                ]
-            ).casefold()
-        ]
+    movies = api("GET", "/api/v1/movies", params={"q": query} if query else None)
     return render_template("home.html", movies=movies, query=query)
 
-@app.route("/profile", methods=["GET", "POST"])
+
+@app.route("/profile")
+@login_required
 def profile():
-    login = session.get("login")
-    user = users.get(login)
-    if user is None:
-        session.clear()
-        return redirect(url_for("login"))
-    return render_template("profile.html", user=user, login=login)
+    user = api("GET", f"/api/v1/users/{session['user_id']}")
+    # Playlists store movie ids: show titles instead.
+    titles = {}
+    for movie in api("GET", "/api/v1/movies"):
+        for key in ("id", "id_film"):
+            if movie.get(key) is not None:
+                titles[str(movie[key])] = movie.get("title")
+    user["username"] = user.get("username") or user.get("login")
+    user["playlists"] = [
+        {**playlist, "movies": [titles.get(str(m), str(m)) for m in playlist.get("movies", [])]}
+        for playlist in user.get("playlists", [])
+    ]
+    return render_template("profile.html", user=user, login=user.get("login"))
 
 
 @app.route("/manage")
 @admin_required
 def manage():
-    movie_list = load_movies()
-    user_list = [
-        {"login": login, "username": user["username"], "role": user["role"]}
-        for login, user in users.items()
-    ]
-    return render_template("manage.html", movies=movie_list, users=user_list)
+    movies = api("GET", "/api/v1/movies")
+    users = api("GET", "/api/v1/users")
+    for user in users:
+        user["username"] = user.get("username") or user.get("login")
+    return render_template("manage.html", movies=movies, users=users)
 
 
-@app.route("/movies/<movie_id>")
+@app.route("/movies/<int:movie_id>")
 def movie_details(movie_id):
-    movie = next((item for item in load_movies() if str(item.get("id_film")) == movie_id), None)
-    if movie is None:
-        abort(404)
+    movie = api("GET", f"/api/v1/movies/{movie_id}")
     return render_template("movie_details.html", movie=movie)
 
 
-@app.route("/movies/<movie_id>/watch")
+@app.route("/movies/<int:movie_id>/watch")
 def watch_movie(movie_id):
-    movie = next((item for item in load_movies() if str(item.get("id_film")) == movie_id), None)
-    if movie is None:
-        abort(404)
+    movie = api("GET", f"/api/v1/movies/{movie_id}")
     return render_template("watch.html", movie=movie)
 
 
@@ -164,76 +184,110 @@ def add_movie():
     movie = None
     if request.method == "POST":
         try:
-            movies = load_movies()
-            numeric_ids = [int(movie["id_film"]) for movie in movies if str(movie.get("id_film", "")).isdigit()]
-            movie = movie_from_form()
-            movie["id_film"] = str(max(numeric_ids, default=0) + 1)
-            movies.append(movie)
-            save_movies(movies)
+            api("POST", "/api/v1/movies", json=movie_from_form())
             return redirect(url_for("manage"))
         except ValueError as validation_error:
             error = str(validation_error)
-            movie = request.form.to_dict()
+        except ApiError as api_error:
+            if api_error.status != 400:
+                raise
+            error = api_error.message
+        movie = request.form.to_dict()
     return render_template("movie_form.html", movie=movie, error=error, page_title="Add movie")
 
 
-@app.route("/manage/movies/<movie_id>/edit", methods=["GET", "POST"])
+@app.route("/manage/movies/<int:movie_id>/edit", methods=["GET", "POST"])
 @admin_required
 def edit_movie(movie_id):
-    movies = load_movies()
-    movie = next((item for item in movies if str(item.get("id_film")) == movie_id), None)
-    if movie is None:
-        abort(404)
+    movie = api("GET", f"/api/v1/movies/{movie_id}")
 
     error = None
     if request.method == "POST":
         try:
-            updated_movie = movie_from_form(movie)
-            movies[movies.index(movie)] = updated_movie
-            save_movies(movies)
+            api("PATCH", f"/api/v1/movies/{movie_id}", json=movie_from_form())
             return redirect(url_for("manage"))
         except ValueError as validation_error:
             error = str(validation_error)
-            movie = {**movie, **request.form}
+        except ApiError as api_error:
+            if api_error.status != 400:
+                raise
+            error = api_error.message
+        movie = {**movie, **request.form.to_dict()}
     return render_template("movie_form.html", movie=movie, error=error, page_title="Edit movie")
+
+
+@app.route("/manage/movies/<int:movie_id>/delete", methods=["POST"])
+@admin_required
+def delete_movie(movie_id):
+    api("DELETE", f"/api/v1/movies/{movie_id}")
+    return redirect(url_for("manage"))
+
+
+@app.route("/manage/users/<int:user_id>/role", methods=["POST"])
+@admin_required
+def change_user_role(user_id):
+    api("PATCH", f"/api/v1/users/{user_id}", json={"role": request.form.get("role", "")})
+    return redirect(url_for("manage"))
+
+
+@app.route("/manage/users/<int:user_id>/delete", methods=["POST"])
+@admin_required
+def delete_user(user_id):
+    api("DELETE", f"/api/v1/users/{user_id}")
+    return redirect(url_for("manage"))
 
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
     error = None
     if request.method == "POST":
-        login = request.form.get("login")
-        password = request.form.get("password")
-
-        user = users.get(login)
-        if user is None or user["password"] != password:
+        login_value = request.form.get("login", "")
+        try:
+            user = api(
+                "POST",
+                "/api/v1/auth/login",
+                json={"login": login_value, "password": request.form.get("password", "")},
+            )
+        except ApiError as api_error:
+            if api_error.status not in (400, 401):
+                raise
             error = "Incorrect login or password."
         else:
-            session["login"] = login
+            token = csrf_token()
+            session.clear()
+            session["csrf_token"] = token
+            session["user_id"] = user["id"]
+            session["role"] = user["role"]
+            session["login"] = login_value
+            session["username"] = user.get("username") or login_value
             destination = request.args.get("next", "")
             if destination.startswith("/") and not destination.startswith("//"):
                 return redirect(destination)
             return redirect(url_for("home"))
 
     return render_template("login.html", error=error)
- 
+
+
 @app.route("/signup", methods=["GET", "POST"])
 def signup():
     error = None
     if request.method == "POST":
-        username = request.form.get("username")
-        login = request.form.get("login") or request.form.get("email")
-        password = request.form.get("password")
-
-        if login in users:
-            error = "An account already exists with this login."
+        login_value = request.form.get("login") or request.form.get("email") or ""
+        try:
+            api(
+                "POST",
+                "/api/v1/auth/signup",
+                json={
+                    "login": login_value,
+                    "username": request.form.get("username", "").strip() or login_value,
+                    "password": request.form.get("password", ""),
+                },
+            )
+        except ApiError as api_error:
+            if api_error.status not in (400, 409):
+                raise
+            error = api_error.message
         else:
-            users[login] = {
-                "username": username,
-                "password": password,
-                "role": "subscriber",
-                "playlists": [],
-            }
             return redirect(url_for("login"))
 
     return render_template("signup.html", error=error)

@@ -3,9 +3,7 @@ services:
     build: .
     restart: unless-stopped
     environment:
-      MONGO_URL: "mongodb://root:rootpassword@10.11.3.52:27017/"
-      API_KEY: "${API_KEY:?Set API_KEY in .env or the shell environment}"
+      MONGO_URL: "${MONGO_URL:?Set MONGO_URL in .env}"
+      API_KEY: "${API_KEY:?Set API_KEY in .env}"
     ports:
-      - "5001:5000"
-    volumes:
-      - ./:/app
+      - "5000:5000"

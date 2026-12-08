@@ -1,0 +1,10 @@
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    environment:
+      API_URL: "${API_URL:-http://10.11.3.51:5000}"
+      API_KEY: "${API_KEY:?Set API_KEY in .env (same key as the API)}"
+      SECRET_KEY: "${SECRET_KEY:?Set SECRET_KEY in .env}"
+    ports:
+      - "80:5000"

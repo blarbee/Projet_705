@@ -75,6 +75,7 @@
     <a class="back" href="{{ url_for('manage') }}">Back to management</a>
     <h1>{{ page_title }}</h1>
     <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
       <label>Title
         <input name="title" value="{{ movie.title if movie else '' }}" required>

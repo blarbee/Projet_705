@@ -40,17 +40,23 @@ def api_key_required(func):
     return wrapper
 
 
+def requesting_user():
+    """Returns the user named by the X-User-Id header (set by the web
+    server), or None if the header is missing, invalid or unknown."""
+    user_id = request.headers.get("X-User-Id")
+    try:
+        user_id = int(user_id) if user_id else None
+    except ValueError:
+        return None
+    return db.users.find_one({"id": user_id}) if user_id is not None else None
+
+
 def admin_role_required(func):
     """Decorator: checks that the user (given by the web server in the
     X-User-Id header) has the admin role."""
     @wraps(func)
     def wrapper(*args, **kwargs):
-        user_id = request.headers.get("X-User-Id")
-        try:
-            user_id = int(user_id) if user_id else None
-        except ValueError:
-            user_id = None
-        user = db.users.find_one({"id": user_id}) if user_id is not None else None
+        user = requesting_user()
         if not user or user.get("role") != "admin":
             return error("Access restricted to administrators", 403)
         return func(*args, **kwargs)
@@ -102,6 +108,10 @@ def signup():
         return error("Expected a JSON object", 400)
     login = data.get("login")
     password = data.get("password")
+    username = data.get("username") or login
+
+    if not isinstance(username, str) or len(username) > 30:
+        return error("Username must be 30 characters or fewer", 400)
 
     if (
         not isinstance(login, str)
@@ -118,6 +128,7 @@ def signup():
     new_user = {
         "id": db.next_id("users"),
         "login": login,
+        "username": username,
         "password_hash": generate_password_hash(password),
         "role": "subscriber",
         "playlists": [{"name": "Liked Movies", "movies": []}],
@@ -143,7 +154,63 @@ def login():
     if not user or not check_password_hash(user["password_hash"], password_value):
         return error("Incorrect login or password", 401)
 
-    return jsonify({"id": user["id"], "role": user["role"]}), 200
+    return jsonify({
+        "id": user["id"],
+        "role": user["role"],
+        "username": user.get("username") or user["login"],
+    }), 200
+
+
+# ---------------------------------------------------------------------------
+# Users
+# ---------------------------------------------------------------------------
+
+@app.route("/api/v1/users", methods=["GET"])
+@api_key_required
+@admin_role_required
+def list_users():
+    return jsonify([public_user(u) for u in db.users.find().sort("id", 1)]), 200
+
+
+@app.route("/api/v1/users/<int:user_id>", methods=["GET"])
+@api_key_required
+def get_user(user_id):
+    """A user can read their own account; an admin can read any account."""
+    requester = requesting_user()
+    if not requester or (requester.get("id") != user_id and requester.get("role") != "admin"):
+        return error("Access restricted to this user or an administrator", 403)
+    user = requester if requester.get("id") == user_id else db.users.find_one({"id": user_id})
+    if not user:
+        return error(f"User {user_id} not found", 404)
+    return jsonify(public_user(user)), 200
+
+
+@app.route("/api/v1/users/<int:user_id>", methods=["PATCH"])
+@api_key_required
+@admin_role_required
+def update_user_role(user_id):
+    data = json_object()
+    role = data.get("role") if data else None
+    if role not in ("admin", "subscriber"):
+        return error("The field 'role' must be 'admin' or 'subscriber'", 400)
+    if requesting_user()["id"] == user_id:
+        return error("You cannot change your own role", 400)
+    result = db.users.update_one({"id": user_id}, {"$set": {"role": role}})
+    if result.matched_count == 0:
+        return error(f"User {user_id} not found", 404)
+    return jsonify(public_user(db.users.find_one({"id": user_id}))), 200
+
+
+@app.route("/api/v1/users/<int:user_id>", methods=["DELETE"])
+@api_key_required
+@admin_role_required
+def delete_user(user_id):
+    if requesting_user()["id"] == user_id:
+        return error("You cannot delete your own account", 400)
+    result = db.users.delete_one({"id": user_id})
+    if result.deleted_count == 0:
+        return error(f"User {user_id} not found", 404)
+    return "", 204
 
 
 # ---------------------------------------------------------------------------

@@ -53,6 +53,19 @@
     tr:last-child td { border-bottom: 0; }
     td a { color: #9EA93F; text-decoration: none; }
     td a:hover { text-decoration: underline; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .actions form { margin: 0; }
+    .link-button {
+      padding: 0;
+      border: 0;
+      background: none;
+      color: #9EA93F;
+      font: inherit;
+      cursor: pointer;
+    }
+    .link-button:hover { text-decoration: underline; }
+    .link-button.danger { color: #E07A5F; }
+    .muted { color: #9EA93F; opacity: .7; }
     .empty { color: #9EA93F; }
     @media (max-width: 520px) {
       nav { padding: 16px 20px; }
@@ -83,7 +96,14 @@
               <td>{{ movie.title }}</td>
               <td>{{ movie.date }}</td>
               <td>{{ movie.director }}</td>
-              <td><a href="{{ url_for('edit_movie', movie_id=movie.id_film) }}">Edit movie</a></td>
+              <td class="actions">
+                <a href="{{ url_for('edit_movie', movie_id=movie.id_film) }}">Edit</a>
+                <form method="post" action="{{ url_for('delete_movie', movie_id=movie.id_film) }}"
+                      onsubmit='return confirm({{ ("Delete " ~ movie.title ~ "?")|tojson }});'>
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button class="link-button danger" type="submit">Delete</button>
+                </form>
+              </td>
             </tr>
             {% else %}
             <tr><td class="empty" colspan="4">No movies have been added yet.</td></tr>
@@ -97,12 +117,37 @@
       <div class="section-heading"><h2>Users</h2></div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Username</th><th>Login</th><th>Role</th></tr></thead>
+          <thead><tr><th>Username</th><th>Login</th><th>Role</th><th>Action</th></tr></thead>
           <tbody>
             {% for user in users %}
-            <tr><td>{{ user.username }}</td><td>{{ user.login }}</td><td>{{ user.role }}</td></tr>
+            <tr>
+              <td>{{ user.username }}</td>
+              <td>{{ user.login }}</td>
+              <td>{{ user.role }}</td>
+              <td class="actions">
+                {% if user.id == current_user.id %}
+                <span class="muted">You</span>
+                {% else %}
+                <form method="post" action="{{ url_for('change_user_role', user_id=user.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  {% if user.role == "admin" %}
+                  <input type="hidden" name="role" value="subscriber">
+                  <button class="link-button" type="submit">Make subscriber</button>
+                  {% else %}
+                  <input type="hidden" name="role" value="admin">
+                  <button class="link-button" type="submit">Make admin</button>
+                  {% endif %}
+                </form>
+                <form method="post" action="{{ url_for('delete_user', user_id=user.id) }}"
+                      onsubmit='return confirm({{ ("Delete the account " ~ user.login ~ "?")|tojson }});'>
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button class="link-button danger" type="submit">Delete</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
             {% else %}
-            <tr><td class="empty" colspan="3">No users found.</td></tr>
+            <tr><td class="empty" colspan="4">No users found.</td></tr>
             {% endfor %}
           </tbody>
         </table>
