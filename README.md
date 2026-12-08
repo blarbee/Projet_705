@@ -21,6 +21,34 @@ service dans Docker.
 - Seule l'API connaît le mot de passe de la base et la clé OMDb.
 - Les secrets sont dans un fichier `.env` sur chaque machine, jamais dans git.
 
+## Fonctionnalités
+
+**Pour tous les visiteurs**
+
+- **Catalogue classé par genre** : la page d'accueil affiche une rangée par
+  genre, en ordre alphabétique, avec le nombre de films. Dans chaque rangée,
+  les films sont classés par titre et défilent horizontalement.
+  - Un film qui a plusieurs genres apparaît dans chacune de ses rangées.
+  - Les films sans genre sont regroupés dans une rangée « Other », placée en
+    dernier.
+- **Recherche** par titre, réalisateur ou acteur ; les résultats sont classés
+  par genre de la même façon.
+- **Fiche de chaque film** : affiche, année, durée, note, réalisateur, genres,
+  acteurs et résumé.
+
+**Pour les utilisateurs connectés**
+
+- Inscription avec un **login** unique et un **nom d'affichage** libre.
+- **Favoris** : ajouter ou retirer un film depuis sa fiche ; la liste est
+  visible dans le profil.
+
+**Pour les administrateurs** (bouton **Manage users & movies**)
+
+- Ajouter, modifier et supprimer des films.
+- **Importer des films depuis OMDb** (recherche avec affiches) et mettre à jour
+  un film existant avec le bouton **Refresh**.
+- Nommer ou retirer des administrateurs, supprimer des comptes.
+
 ---
 
 ## Sommaire
@@ -215,7 +243,9 @@ Puis, sur le site avec le compte administrateur :
 1. **Manage users & movies → Import from OMDb** : chercher un titre et l'importer.
 2. Pour les trois films de départ, cliquer sur **Refresh** : ils récupèrent
    leurs vraies affiches et informations depuis OMDb.
-3. Ouvrir la fiche d'un film et cliquer sur **♡ Add to favorites**, puis
+3. Revenir sur la page d'accueil : les films sont classés en une rangée par
+   genre, et un film importé apparaît dans la rangée de chacun de ses genres.
+4. Ouvrir la fiche d'un film et cliquer sur **♡ Add to favorites**, puis
    vérifier qu'il apparaît dans **Profile**.
 
 ---
@@ -283,6 +313,8 @@ docker compose exec -T mongo sh -c 'mongodump --archive --gzip \
 | « OMDb is not configured » | `OMDB_KEY` absente du `.env` de .51 | L'ajouter puis `docker compose up -d` |
 | « Invalid form token » (erreur 400) | Page ouverte depuis longtemps ou cookie expiré | Recharger la page et recommencer |
 | Le bouton Manage n'apparaît pas | Le compte n'est pas administrateur | Voir l'étape 5 |
+| Deux rangées pour le même genre (ex. « Sci-Fi » et « Science-fiction ») | Les genres viennent tels quels des films, et deux films utilisent deux noms différents | Modifier le genre de l'un des films (**Edit**) ou le mettre à jour depuis OMDb (**Refresh**) |
+| Un film est dans la rangée « Other » | Le film n'a aucun genre | Lui ajouter un genre (**Edit**) ou le mettre à jour depuis OMDb (**Refresh**) |
 | Tout le monde est déconnecté | `SECRET_KEY` ou `TOKEN_SECRET` a changé | Normal : se reconnecter |
 
 ---
@@ -294,7 +326,7 @@ docker compose exec -T mongo sh -c 'mongodump --archive --gzip \
 ```
 Projet_705/
 ├── proxyweb/            interface web (10.11.3.50)
-│   ├── app.py           pages, formulaires, appels à l'API
+│   ├── app.py           pages, formulaires, appels à l'API, classement par genre
 │   ├── templates/       pages HTML (Jinja)
 │   ├── Dockerfile
 │   ├── docker-compose.yml
