@@ -89,54 +89,29 @@
     }
 
     .row-title {
-      font-size: 16px;
+      font-size: 18px;
       font-weight: 600;
       margin: 0 0 14px;
     }
 
+    .row-count {
+      color: #9EA93F;
+      font-size: 13px;
+      font-weight: 400;
+    }
+
+    /* Horizontal scroll, with a thin visible scrollbar for mouse users */
     .row-scroll {
       display: flex;
-      gap: 14px;
+      gap: 16px;
       overflow-x: auto;
-      padding-bottom: 8px;
-      scrollbar-width: none;
+      padding-bottom: 10px;
+      scrollbar-width: thin;
+      scrollbar-color: #60712F transparent;
     }
 
-    .row-scroll::-webkit-scrollbar {
-      display: none;
-    }
-
-    .poster {
-      flex: 0 0 auto;
-      width: 160px;
-      cursor: pointer;
-      color: inherit;
-      text-decoration: none;
-    }
-
-    .poster img {
-      width: 100%;
-      height: 230px;
-      object-fit: cover;
-      border-radius: 6px;
-      border: 1px solid #60712F;
-      display: block;
-      transition: transform 0.15s ease;
-    }
-
-    .poster:hover img {
-      transform: scale(1.04);
-      border-color: #9EA93F;
-    }
-
-    .poster-title {
-      font-size: 13px;
-      color: #9EA93F;
-      margin-top: 8px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
+    .row-scroll::-webkit-scrollbar { height: 6px; }
+    .row-scroll::-webkit-scrollbar-thumb { background: #60712F; border-radius: 3px; }
 
     .empty-row {
       font-size: 13px;
@@ -144,12 +119,8 @@
       padding: 20px 0;
     }
      
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-      gap: 20px;
-    }
     .movie {
+      flex: 0 0 170px;
       background: #274029;
       border: 1px solid #60712F;
       border-radius: 8px;
@@ -159,10 +130,13 @@
     }
     .movie img {
       width: 100%;
-      height: 230px;
+      height: 240px;
       object-fit: cover;
       display: block;
+      transition: transform 0.15s ease;
     }
+    .movie:hover { border-color: #9EA93F; }
+    .movie:hover img { transform: scale(1.03); }
     .movie-info {
       padding: 12px;
     }
@@ -170,6 +144,9 @@
       font-size: 14px;
       font-weight: 600;
       margin: 0 0 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .movie-meta {
       font-size: 12px;
@@ -202,21 +179,31 @@
   </nav>
 
   <main>
-      {% if query and not movies %}
-      <p class="empty-row" role="status">No movies found for "{{ query }}".</p>
+      {% if not genres %}
+      <p class="empty-row" role="status">
+        {% if query %}No movies found for "{{ query }}".{% else %}The catalog is empty.{% endif %}
+      </p>
       {% endif %}
-      <div class="grid">
-        {% for movie in movies %}
-        <a class="movie" href="{{ url_for('movie_details', movie_id=movie.id_film) }}">
-          <img src="{{ movie.poster_url }}" alt="{{ movie.title }}">
-          <div class="movie-info">
-            <h2 class="movie-title">{{ movie.title }}</h2>
-            <p class="movie-meta">{{ movie.director }} · {{ movie.date }}</p>
-            <p class="movie-meta">{{ movie.genres|join(", ") }} · {{ movie.rating }}/5</p>
-          </div>
-        </a>
-        {% endfor %}
-      </div>
+
+      {% for genre, movies in genres %}
+      <section class="row" aria-labelledby="genre-{{ loop.index }}">
+        <h2 class="row-title" id="genre-{{ loop.index }}">
+          {{ genre }} <span class="row-count">{{ movies|length }}</span>
+        </h2>
+        <div class="row-scroll">
+          {% for movie in movies %}
+          <a class="movie" href="{{ url_for('movie_details', movie_id=movie.id_film) }}">
+            <img src="{{ movie.poster_url }}" alt="{{ movie.title }}" loading="lazy">
+            <div class="movie-info">
+              <h3 class="movie-title" title="{{ movie.title }}">{{ movie.title }}</h3>
+              <p class="movie-meta">{{ movie.director }} · {{ movie.date }}</p>
+              <p class="movie-meta">{{ movie.rating }}/5</p>
+            </div>
+          </a>
+          {% endfor %}
+        </div>
+      </section>
+      {% endfor %}
 
   </main>
 

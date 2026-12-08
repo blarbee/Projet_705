@@ -144,7 +144,21 @@ def movie_from_form():
 def home():
     query = request.args.get("q", "").strip()
     movies = api("GET", "/api/v1/movies", params={"q": query} if query else None)
-    return render_template("home.html", movies=movies, query=query)
+    return render_template("home.html", genres=group_by_genre(movies), query=query)
+
+
+def group_by_genre(movies):
+    """One row per genre, in alphabetical order, movies sorted by title.
+    A movie with several genres is in each of their rows; movies without
+    a genre go to "Other", shown last."""
+    rows = {}
+    for movie in movies:
+        for genre in movie.get("genres") or ["Other"]:
+            rows.setdefault(genre, []).append(movie)
+    return [
+        (genre, sorted(rows[genre], key=lambda m: str(m.get("title", "")).casefold()))
+        for genre in sorted(rows, key=lambda g: (g == "Other", g.casefold()))
+    ]
 
 
 @app.route("/profile")
