@@ -28,12 +28,6 @@
       letter-spacing: 0.5px;
       text-decoration: none;
     }
-    nav a:last-child {
-      color: #9EA93F;
-      font-size: 14px;
-      text-decoration: none;
-    }
-    nav a:hover { color: #FFFFFF; }
     main {
       width: min(760px, 100%);
       margin: 0 auto;
@@ -83,7 +77,7 @@
 <body>
   <nav>
     {% include "_brand.html" %}
-    <a href="{{ url_for('home') }}">Home</a>
+    <a class="nav-pill" href="{{ url_for('home') }}">Home</a>
   </nav>
 
   <main>

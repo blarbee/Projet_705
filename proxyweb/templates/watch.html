@@ -38,7 +38,6 @@
       background: #274029;
       color: #9EA93F;
     }
-    a { color: #9EA93F; text-decoration: none; }
   </style>
 </head>
 <body>
@@ -46,7 +45,7 @@
   <main>
     <h1>{{ movie.title }}</h1>
     <div class="player" role="status">No playback source is available for this movie yet.</div>
-    <a href="{{ url_for('movie_details', movie_id=movie.id_film) }}">Back to movie details</a>
+    <a class="nav-pill" href="{{ url_for('movie_details', movie_id=movie.id_film) }}">Back to movie details</a>
   </main>
 </body>
 </html>

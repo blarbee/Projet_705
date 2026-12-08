@@ -38,32 +38,10 @@
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 24px;
-    }
-
-    .nav-links a {
-      color: #9EA93F;
-      text-decoration: none;
-      font-size: 14px;
-    }
-
-    .nav-links a:hover {
-      color: #FFFFFF;
+      gap: 12px;
     }
 
     .nav-links form { margin: 0; }
-
-    .nav-button {
-      padding: 0;
-      border: 0;
-      background: none;
-      color: #9EA93F;
-      cursor: pointer;
-      font: inherit;
-      font-size: 14px;
-    }
-
-    .nav-button:hover { color: #FFFFFF; }
 
     .search-box {
       padding: 8px 14px;
@@ -211,17 +189,14 @@
         <input class="search-box" type="search" name="q" value="{{ query }}" placeholder="Search movies..." aria-label="Search movies">
         <button type="submit">Search</button>
       </form>
-      <a href="{{ url_for('profile') }}">Profile</a>
-      {% if current_user and current_user.role == "admin" %}
-      <a href="{{ url_for('manage') }}">Manage</a>
-      {% endif %}
       {% if current_user %}
+      <a class="nav-pill" href="{{ url_for('profile') }}">Profile</a>
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="nav-button" type="submit">Log out</button>
+        <button class="nav-pill" type="submit">Log out</button>
       </form>
       {% else %}
-      <a href="{{ url_for('login') }}">Log in</a>
+      <a class="nav-pill" href="{{ url_for('login') }}">Log in</a>
       {% endif %}
     </div>
   </nav>

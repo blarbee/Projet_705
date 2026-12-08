@@ -22,8 +22,6 @@
       padding: 16px 40px;
       border-bottom: 1px solid #60712F;
     }
-    .back { color: #9EA93F; text-decoration: none; font-size: 14px; }
-    .back:hover { color: #FFFFFF; }
     h1 { margin: 24px 0; font-size: 26px; }
     form {
       display: grid;
@@ -72,7 +70,7 @@
 <body>
   <header class="page-header">{% include "_brand.html" %}</header>
   <main>
-    <a class="back" href="{{ url_for('manage') }}">Back to management</a>
+    <a class="nav-pill" href="{{ url_for('manage') }}">Back to management</a>
     <h1>{{ page_title }}</h1>
     <form method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

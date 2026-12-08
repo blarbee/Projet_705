@@ -14,12 +14,11 @@
     }
     nav {
       display: flex;
+      align-items: center;
       justify-content: space-between;
       padding: 16px 40px;
       border-bottom: 1px solid #60712F;
     }
-    nav a { color: #9EA93F; text-decoration: none; }
-    nav a:hover { color: #FFFFFF; }
     .logo { color: #FFFFFF; font-weight: 700; letter-spacing: .5px; }
     main { max-width: 1000px; margin: auto; padding: 40px 24px; }
     .section-heading {
@@ -80,7 +79,7 @@
 <body>
   <nav>
     {% include "_brand.html" %}
-    <a href="{{ url_for('home') }}">Back to home</a>
+    <a class="nav-pill" href="{{ url_for('home') }}">Back to home</a>
   </nav>
   <main>
     <h1>Manage users and movies</h1>

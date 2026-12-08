@@ -14,12 +14,11 @@
     }
     nav {
       display: flex;
+      align-items: center;
       justify-content: space-between;
       padding: 16px 40px;
       border-bottom: 1px solid #60712F;
     }
-    nav a { color: #9EA93F; text-decoration: none; }
-    nav a:hover { color: #FFFFFF; }
     main { max-width: 1000px; margin: auto; padding: 40px 24px; }
     h1 { margin: 0 0 20px; font-size: 26px; }
     .search { display: flex; gap: 8px; }
@@ -81,7 +80,7 @@
 <body>
   <nav>
     {% include "_brand.html" %}
-    <a href="{{ url_for('manage') }}">Back to management</a>
+    <a class="nav-pill" href="{{ url_for('manage') }}">Back to management</a>
   </nav>
   <main>
     <h1>Import movies from OMDb</h1>
